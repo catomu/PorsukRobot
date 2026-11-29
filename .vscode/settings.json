@@ -1,0 +1,7 @@
+{
+    "clangd.path": "C:\\Users\\cagri\\.platformio\\packages\\tool-clangd-esp\\bin\\clangd.exe",
+    "clangd.arguments": [
+        "--compile-commands-dir=c:/PorsukRobot/.cache/clangd",
+        "--query-driver=C:/Users/cagri/.platformio/packages/toolchain-*/bin/*,C:/Users/cagri/.platformio/packages/tool-*/bin/*"
+    ]
+}
