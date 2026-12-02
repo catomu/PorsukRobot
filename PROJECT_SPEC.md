@@ -4,9 +4,11 @@
 
 **Proje Kodu:** ROB-24  
 **Hazırlayan:** Çağrı Şahinkaya  
+**Öğrenci No:** 23103021083  
+**Kurum:** Kayseri Üniversitesi — Mühendislik ve Tasarım Fakültesi  
 **Bölüm:** Bilgisayar Mühendisliği  
 **Ders Kapsamı:** Robotik / Bilgisayar Tasarım Uygulamaları  
-**Tarih:** Kasım 2026 (Güncel Sürüm — v2)
+**Tarih:** Aralık 2026 (Güncel Sürüm — v3.2)
 
 ---
 
@@ -17,7 +19,7 @@ Standart ev içi güvenlik kameraları sabit bir duvara veya rafa monte edildiğ
 Bu projenin amacı; evdeki Wi-Fi ağına bağlı 4 tekerlekli (4WD) bir mobil robotu, kullanıcı evde yokken (okulda, işte veya şehir dışındayken) internet üzerinden öncelikli olarak HTML/CSS/JavaScript tabanlı web arayüzü (zaman kalırsa opsiyonel aşama olarak **Flutter** mobil uygulaması) aracılığıyla uzaktan sürerek (teleoperasyon) evi canlı olarak kontrol edebilmektir. Çift yönlü sesli iletişim donanımı bu dönemin çekirdek teslim kapsamı dışında tutulmuştur. Geliştirilecek sistem sayesinde kullanıcı:
 
 * **Kapsamlı Gözetim:** Evde yalnız kalan evcil hayvanını (mama/su kabı kontrolü dahil) veya bakıma muhtaç/yaşlı bir yakınını kör nokta kalmadan uzaktan kontrol edebilecek,  
-* **Açılandırılabilir Kamera:** Yukarı-aşağı (**Tilt**) ve isteğe bağlı sağa-sola (**Pan**) açılandırılabilen kamerasıyla hem zemin seviyesini (masa/koltuk altlarını) hem de yüksek yüzeyleri canlı izleyip anlık fotoğraf çekebilecek,  
+* **Açılandırılabilir Kamera:** 2 adet SG90 Pan-Tilt servo motor (açı sınırlı ve yavaş dönüş) yardımıyla yukarı-aşağı (**Tilt**) ve sağa-sola (**Pan**) açılandırılabilen kamerasıyla hem zemin seviyesini (masa/koltuk altlarını) hem de yüksek yüzeyleri canlı izleyip anlık fotoğraf çekebilecek,  
 * **Kademeli Engel Uyarı Sistemi:** Ön ve arkadaki ultrasonik mesafe sensörleri sayesinde yakın engellere karşı kademeli görsel uyarı ve acil çarpışma fren desteği alacak,  
 * **Fail-Safe Güvenliği:** İnternet bağlantısı koptuğunda (**timeout/fail-safe**) robotun otomatik olarak durmasıyla ev içi güvenliği koruyacak,  
 * **Otomatik Şarj Hizalaması:** Robotun pili azaldığında robotu şarj istasyonunun karşısına getirip ekrandaki **"Park Et"** butonuna basarak, kameranın istasyondaki ArUco karekodunu algılamasıyla robotun daralan kılavuz duvarlar (huni girişi) yardımıyla kendi kendine hizalanıp şarja girmesini sağlayacaktır.  
@@ -34,19 +36,19 @@ Projede hem donanım maliyetini düşürmek hem de yüksek görüntü işleme pe
 Robotun ana kontrolcüsü olarak dahili Wi-Fi, OPI PSRAM (zorunlu olarak açık tutulacaktır) ve OV2640 kamera barındıran ESP32-S3-N16R8 WROOM CAM mikrodenetleyicisi kullanılmaktadır. Başlangıç video çözünürlüğü 320x240 (QVGA, hedef en az 10 FPS; ardından 640x480 ölçümü yapılacaktır) olarak ayarlanacaktır. Robot, ev yönlendiricisinde kesinlikle port yönlendirme açmadan ev ağından sunucuya dışa doğru kalıcı tek bir WebSocket bağlantısı açacaktır. ESP32-S3 üzerinde ağır görüntü işleme (OpenCV) kodları çalıştırılmaz. Kartın temel görevleri:
 
 * Kameradan aldığı canlı video akışını (**MJPEG**) ve 3 adet HC-SR04 ultrasonik sensörden ölçtüğü santimetrik mesafe verilerini Wi-Fi (**WebSocket**) üzerinden sunucuya aktarmak,  
-* Sunucudan gelen sürüş komutlarını L298N motor sürücüye ve kamera açı komutlarını SG90 servo motora gecikmesiz uygulamak,  
+* Sunucudan gelen sürüş komutlarını L298N motor sürücüye ve kamera açı komutlarını 2 adet SG90 Pan-Tilt servo motora (açı sınırlı ve yavaş dönüş) uygulamak,  
 * Acil engel sınırında yerel engel frenini devreye sokmak, 1 saniyelik kalp atışı (heartbeat) fail-safe korumasını kart üstünde çalıştırmak, her sürüş komutuna sıra numarasıyla (seq) onay (ACK) döndürmek ve iki ADC1 pini üzerinden pil voltajı ile şarj temas gerilimini okumaktır.
 
 ## **2.2. Yardımcı Ses ve Ekran Düğümü (Faz 2 — Dönem Sonrası Genişletme)**
 
-Ana ESP32-S3 CAM kartı üzerinde kamera kullanıldığında geriye kalan kullanılabilir GPIO pinlerinin 10 tanesi motor sürücü (4 pin), servo (1–2 pin) ve ultrasonik sensörler (4 pin) tarafından doldurulmaktadır. Çift yönlü sesli iletişim (I2S mikrofon ve amfi) ve ek ekran modülleri mevcut dönem çekirdek tesliminin kapsamı dışında bırakılmış olup, dönemsel genişletme (Faz 2\) olarak iki alternatif mimariyle planlanmıştır:
+Ana ESP32-S3 CAM kartı üzerinde kamera kullanıldığında geriye kalan 12 kullanılabilir GPIO pini motor sürücü (4 pin), Pan-Tilt servolar (2 pin), ultrasonik sensörler (4 pin) ve ADC voltaj/şarj okuma hatları (2 pin) tarafından doldurulmaktadır. Çift yönlü sesli iletişim (I2S mikrofon ve amfi) ve ek ekran modülleri mevcut dönem çekirdek tesliminin kapsamı dışında bırakılmış olup, dönemsel genişletme (Faz 2\) olarak iki alternatif mimariyle planlanmıştır:
 
-* **Seçenek A (Önerilen ve Şemada Gösterilen — Yardımcı LILYGO ESP32-S3 Düğümü):** Elde mevcut olan ekranlı **LILYGO T-Display ESP32-S3** kartı, gevşek bağlı (*loose coupling*) ikinci bir düğüm olarak şasi üzerine yerleştirilir. INMP441 dijital mikrofon ve MAX98357A amfi \+ 3W hoparlör bu karta bağlanır. Kart kendi Wi-Fi bağlantısıyla doğrudan Python sunucusuna bağlanır; böylece ana karttan hiçbir pin harcanmaz ve ses işlemleri sürüş/kamera performansını etkilemez. Ayrıca LILYGO üzerindeki dahili renkli ekranda bağlantı durumu, IP adresi ve batarya bilgisi gösterilir.  
+* **Seçenek A (Önerilen ve Şemada Gösterilen — Yardımcı LILYGO ESP32-S3 Düğümü):** Elde mevcut olan ekranlı **LILYGO T-Display ESP32-S3** kartı, gevşek bağlı (*loose coupling*) ikinci bir düğüm olarak şasi üzerine yerleştirilir. INMP441 dijital mikrofon ve MAX98357A amfi \+ 4 Ohm 3W 40 mm hoparlör bu karta bağlanır. Kart kendi Wi-Fi bağlantısıyla doğrudan Python sunucusuna bağlanır; böylece ana karttan hiçbir pin harcanmaz ve ses işlemleri sürüş/kamera performansını etkilemez. Ayrıca LILYGO üzerindeki dahili renkli ekranda bağlantı durumu, IP adresi ve batarya bilgisi gösterilir.  
 * **Seçenek B (Alternatif — PCA9685 I2C PWM Çoğaltıcı):** Tek ESP32-S3 CAM kullanılarak I2C hattı üzerinden 16 kanallı PCA9685 çoğaltıcı kart eklenir; motor ve servo sinyalleri bu çoğaltıcıya taşınarak ana kartta ses modülleri için pin açılır.
 
-## **2.3. Sunucu ve Görüntü İşleme Katmanı (Python \+ FastAPI/Flask \+ OpenCV \+ WebSockets)**
+## **2.3. Sunucu ve Görüntü İşleme Katmanı (Python \+ FastAPI \+ OpenCV \+ WebSockets)**
 
-Modem dış ağdan doğrudan robota erişime izin vermeyeceği için, ortada bir "buluşma noktası" olarak Python 3 \+ FastAPI \+ Uvicorn \+ WebSockets ve OpenCV 4.7+ (cv2.aruco.ArucoDetector, DICT\_5X5\_50) tabanlı sunucu çalışır. Uzak sunucu (VPS \+ TLS) kullanıldığında sunucu yalnızca aktarma (relay) görevi görür, görüntüyü diske yazmaz ve tüm kayıtlar yerel bilgisayarda tutulur.
+Modem dış ağdan doğrudan robota erişime izin vermeyeceği için, ortada bir "buluşma noktası" olarak Python 3 \+ FastAPI \+ Uvicorn \+ WebSockets ve OpenCV 4.7+ (cv2.aruco.ArucoDetector, DICT\_5X5\_50) tabanlı sunucu çalışır. Uzak sunucu (VPS \+ TLS) kullanıldığında sunucu yalnızca aktarma (relay) görevi görür, görüntüyü diske yazmaz ve tüm kayıtlar yerel bilgisayarda tutulur. Çekirdek teslimde (Faz 1\) temel oturum, olay ve ölçüm loglaması ile CSV dışa aktarımı SQLite üzerinde çalıştırılır; 8 tablolu tam ilişkisel yetkilendirme ve yerel fotoğraf arşivi şeması ise Faz 2 / BTU aşamasında tamamlanır.
 
 * **Otomatik Park Görüntü İşleme:** Şarj istasyonuna park etme sırasında kullanılan OpenCV (`cv2.aruco`, `DICT_5X5_50` sözlüğü) algoritması doğrudan güçlü Python sunucusunda çalışır. Poz kestirimi (uzaklık, yanal kayma, açı farkı) için kamera kalibrasyon matrisinin (camera\_matrix, dist\_coeffs) tanımlanması şarttır.  
 * **Hizalama Komut Üretimi:** Park döngüsü sürekli hareketle değil "Adım-Dur-Bak-Düzelt" (Step-Stop-Look-Correct) yaklaşımıyla çalışır. Sunucu ArUco işaretçisinin koordinatlarını hesaplayıp robota adımlı komutlar gönderir; son 20 cm'de adımlar küçültülür. ArUco işaretçisi üst üste 5 karede tespit edilemezse robot körlemesine ilerlemeyip durur ve operatöre uyarı verir.
@@ -56,9 +58,9 @@ Modem dış ağdan doğrudan robota erişime izin vermeyeceği için, ortada bir
 Öncelikli arayüz parola korumalı Web UI (HTML/CSS/JS) olup, kimlik doğrulama ve gizli bilgiler yalnızca .env dosyasında tutulur ve kod deposuna kesinlikle girmez. Kullanıcı arayüz üzerinden:
 
 * Canlı kamera görüntüsünü izler,  
-* Yön tuşları / sanal joystick ile robotu ve kamera açısını (öncelikle Tilt ekseni tamamlanacak, Pan ekseni sonraya bırakılacaktır) kontrol eder,  
+* Yön tuşları / sanal joystick ile robotu ve kamera açısını (Pan ±45° \[45°–135°\] ve Tilt \-15° / \+30° \[75°–120°\] eksenleri açı sınırlı ve yumuşak adımlı; park modunda her iki eksen 90° merkeze kilitlenir) kontrol eder,  
 * Ön/arka engellere olan mesafeyi (cm), pil durumunu ve komut gecikmesini (ms) anlık görür,  
-* Anlık fotoğraf yakalar, bas-konuş ile ses gönderir veya tek tuşla ikaz sesi (korna/bip) çalar,  
+* Anlık fotoğraf yakalar (Faz 2 genişletmesi ile bas-konuş ses gönderir veya tek tuşla ikaz sesi çalar),  
 * **"Park Et"** butonuyla otomatik şarj hizalamasını başlatır veya **"Park İptal"** / **"Engel Frenini Yok Say"** butonlarıyla manuel kontrole geçer.
 
 ---
@@ -67,20 +69,21 @@ Modem dış ağdan doğrudan robota erişime izin vermeyeceği için, ortada bir
 
 ## **3.1. 4WD Şasi, L298N Motor Sürücü ve Ağırlık/Taşıma Kapasitesi Analizi**
 
-* **Taşıma Kapasitesi ve Ağırlık Hesabı:** Robot üzerine eklenecek tüm bileşenlerin toplam ağırlığı yaklaşık **\~342 gramdır** (2× 18650 pil \+ yuva \+ BMS: \~120g, L298N: \~26g, ESP32-S3 CAM \+ LILYGO: \~35g, SG90 \+ tutucu: \~25g, 3× HC-SR04: \~36g, 2× LM2596 \+ şarj modülü \+ hoparlör/amfi: \~55g, kablolar ve mini breadboard: \~45g). 4WD şasideki 4 adet 1:48 redüktörlü sarı TT DC motor (\~0.8 kg·cm tork/motor), 4 çeker yapısıyla düz zeminde 1.200–1.500 gram ek yük taşıyabildiği için \~342 gramlık yükü hiçbir zorlanma olmadan taşır.  
+* **Taşıma Kapasitesi ve Ağırlık Hesabı:** Robot üzerine eklenecek tüm bileşenlerin toplam ağırlığı yaklaşık **\~360 gramdır** (2× 18650 pil \+ yuva \+ BMS: \~120g, L298N: \~26g, ESP32-S3 CAM \+ LILYGO: \~35g, 2× SG90 \+ Mini Pan-Tilt kiti: \~40g, 3× HC-SR04: \~36g, 2× LM2596 \+ şarj modülü \+ hoparlör/amfi: \~55g, kablolar ve mini breadboard: \~45g). 4WD şasideki 4 adet 1:48 redüktörlü sarı TT DC motor (\~0.8 kg·cm tork/motor), 4 çeker yapısıyla düz zeminde 1.200–1.500 gram ek yük taşıyabildiği için \~360 gramlık yükü hiçbir zorlanma olmadan taşır.  
 * **L298N Gerilim Uyumu:** 2S pilden gelen 7.4V–8.4V gerilim doğrudan L298N motor beslemesine verilir. L298N'in \~1.8V–2.0V iç gerilim düşümü sayesinde 6V DC motorlara tam ideal çalışma gerilimi olan **\~5.6V–6.4V** ulaşır.  
-* **L298N Jumper ve PWM Yapılandırması:** Harici LM2596 regülatörü ile çakışmaması için L298N üzerindeki dahili 5V regülatör jumper'ı sökülür. ENA ve ENB hız pinlerindeki jumper'lar takılı bırakılsa bile ESP32-S3 üzerinde IN1–IN4 pinlerinden PWM (LEDC) uygulanarak \~0,3 m/s kontrollü yaklaşma hızı ve 4WD kaymasını azaltan kısa dönüş darbeleri üretilir.
+* **L298N Jumper ve PWM Yapılandırması:** Harici LM2596 regülatörü ile çakışmaması için L298N üzerindeki dahili 5V regülatör jumper'ı sökülür. ENA ve ENB hız pinlerindeki jumper'lar takılı bırakılsa bile ESP32-S3 üzerinde IN1–IN4 pinlerinden PWM (LEDC) uygulanarak \~0,3 m/s kontrollü yaklaşma hızı ve 4WD kaymasını azaltan kısa dönüş darbeleri üretilir. 2S 5A BMS koruma kartının ani ters akımda (4A–5A üzeri) kilitlenmesini önlemek için gömülü yazılımda yön değişimlerinde yaklaşık 100 ms duraklama ve yumuşak PWM hızlanma rampası uygulanır.  
+* **Mini Pan-Tilt ve Kısa Kamera Şerit Kablosu Montajı (Plan A):** 2 adet SG90 9g servo ve Robotistan Mini Pan Tilt Demonte Kit (\~38x36 mm üst platform) kullanılır. OV2640 şerit kablosu çok kısa olduğundan ESP32-S3 CAM kartının tamamı başlığa yerleştirilir. Pin başlıkları standart şekilde arkaya (kamera tersine) lehimlenir; pinlerin dik plakaya çarpmaması için kart sırtının orta boşluğuna \~1,5–2 cm kalınlığında dar dekota/çift taraflı köpük bant takozu (veya laboratuvarda 3D yazıcı imkânı varsa arkası açık kızak tutucu) uygulanır. Kablo demetinde arkada 6–8 cm gevşek S-kıvrımı bırakılır ve servo hareketleri yazılımla yavaşlatılıp sınırlandırılır. (B Planı: Yaklaşık 14 kabloluk demet 9g SG90 servoları mekanik olarak zorlarsa ince esnek silikon kablolara geçilir; gerekirse uzun şerit kablolu \[75–150 mm\] OV2640 modülüyle yalnızca lens hareket ettirilir veya sürüş/sensör görevleri şaside sabit duran LILYGO düğümüne aktarılır.)
 
 ## **3.2. Güç Mimarisi: 2× 18650 Pil, 2S BMS, Regülasyon ve Koruma Devreleri**
 
 * **Neden 2 Adet Seri 18650 Pil (2S — 7.4V–8.4V)?:** Güç kaynağı olarak 2 adet 18650 (2600 mAh) pil seri bağlanarak 7.4V–8.4V gerilim elde edilir. Tek bir lityum pil 3.7V ürettiği için L298N'in 2V kaybından sonra motorları ve LM2596 regülatörleri beslemeye yetmez.  
-* **2S 5A Balanslı BMS ve Ana Güç Anahtarı:** Pilleri korumak ve dengeli doldurmak için 2S 5A balanslı BMS kartı (yuvarlak kart: B+, B-, BM, P+, P-) kullanılır. Pil yuvası çıkışına sistemi kapatabilmek için On/Off ana güç anahtarı eklenir.  
+* **2S 5A BMS Koruma Modülü (B+, B-, BM, P+, P-) ve Ana Güç Anahtarı:** Pilleri aşırı şarj, aşırı deşarj ve aşırı akıma karşı korumak için 2S 5A BMS Koruma Modülü (B+, B-, BM, P+, P-) kullanılır. Pil yuvasındaki ince fabrikasyon kablolar kısaltılıp 22 AWG silikon güç kablosuna geçirilir; 5x10 cm delikli plaket ve 4 adet 2 pinli vidalı PCB klemens ile temiz güç dağıtımı sağlanır. Pil yuvası çıkışına sistemi kapatabilmek için On/Off ana güç anahtarı eklenir.  
 * **2 Adet Bağımsız LM2596 Regülatör ve Voltaj Ayarı:** Voltaj çökmelerini önlemek için iki adet LM2596 (8.4V → 5V) regülatör kullanılır ve ilk bağlantıda multimetre ile mutlaka tam 5,00 V'a ayarlanır:  
   * **LM2596 \#1 (5.0V):** Yalnızca ana ESP32-S3 CAM kartını ve 3 adet HC-SR04 sensörü besler (temiz ve kesintisiz güç hattı).  
-  * **LM2596 \#2 (5.0V):** SG90 kamera servosunu ve LILYGO ses/ekran düğümünü besler.  
+  * **LM2596 \#2 (5.0V):** 2 adet SG90 Pan-Tilt servosunu besler; çıkışına baştan boş bir 2 pinli vidalı klemens bağlanarak Faz 2'de LILYGO T-Display S3 ve MAX98357A amfi \+ 4 Ohm 3W hoparlörün sök-tak yapılmadan bağlanması sağlanır.  
 * **Uzun Süreli Açık Kalma ve Termal Yönetim:** Robot şarj istasyonunda günlerce (5–10 gün) beklerken OV2640 kameranın ısınmaması için "Talep Üzerine Yayın" (*On-Demand Streaming*) uygulanır; kullanıcı uygulamadan bağlanmadığı sürece kamera uyku modunda tutulur, yalnızca Wi-Fi dinlemede kalır. Tüm kartların toprak (GND) hatları ortak bağlanır.  
 * **Brownout ve Parazit Koruması:** Her iki LM2596 regülatörünün çıkışına 470uF 16V elektrolitik kondansatör ile 100nF seramik kondansatör paralel bağlanır.  
-* **Pil Voltajı Telemetrisi:** GPIO 2 (ADC1) pinine üstte 47 kΩ, altta 22 kΩ dirençle gerilim bölücü (8,4 V pil → en fazla 2,68 V) ve GPIO 2 \- GND arasına 100nF filtre kondansatörü bağlanır; yazılımda çoklu okuma ortalaması alınır.
+* **Pil Voltajı Telemetrisi:** GPIO 3 (ADC1\_CH2) pinine üstte 47 kΩ, altta 22 kΩ dirençle gerilim bölücü (8,4 V pil → en fazla 2,68 V) ve GPIO 3 \- GND arasına 100nF filtre kondansatörü bağlanır (GPIO 2 üzerindeki dahili IO2 LED'inin yüksek dirençli gerilim bölücüyü bozmaması için saf ADC1 pini olan GPIO 3 seçilmiştir); yazılımda çoklu okuma ortalaması alınır.
 
 ## **3.3. Kademeli Ultrasonik Engel Algılama ve Echo Direnç Bölücü**
 
@@ -94,10 +97,10 @@ Sürüş sırasında Wi-Fi veya internet bağlantısı kesilirse, robotun son al
 
 ## **3.5. Kamera Destekli (ArUco) Şarj İstasyonu ve Elektriksel Güvenlik**
 
-* **Fiziksel Huni ve İstasyon Gövdesi:** 5 mm siyah Dekota (veya fotoblok) L-tipi açık üstlü gövde, alçak huni kılavuz çıtaları, mat kâğıda basılı ArUco çıktısı, aralıklı 2 adet FR2 bakır plaket temas yüzeyi ve arkada gizli kablo bölmesi yer alır.  
-* **İstasyon Beslemesi ve PTC Sigorta:** İstasyona 5V 2A USB-A şarj başlığı \+ USB-A-to-Type-C kablo \+ Type-C Breakout kartı (alternatif olarak 5.5x2.1 mm Dişi DC Barrel Jack) bağlanır. Adaptör çıkışında seri 2A/2,5A PTC kendini sıfırlayan sigorta (sarı mercimek Polyswitch) zorunludur. Tampon vidalarından giren gerilim, araç içindeki 2S 2A Type-C (5V → 8.4V) step-up şarj modülüne iletilir.  
-* **Schottky Diyot (Ters Akım Koruması):** Ön tamponun (+) vidası ile şarj modülünün VIN girişi arasına seri olarak 1N5819 Schottky diyot (yüksek şarj akımında tercihen 3A 1N5822 Schottky diyot) bağlanır. Standart 1N5408 diyot yüksek voltaj düşümü nedeniyle kullanılmaz. Diyot pil geriliminin dışarıdaki vidalara çıkmasını engeller.  
-* **Şarj Temas Algılama (ADC — Zorunlu) ve Kablolama:** Tampon temaslarından gelen 5V şarj gerilimi, üstte 22 kΩ ve altta 22 kΩ gerilim bölücü (5 V → 2,50 V) ile 100nF filtre üzerinden GPIO 1 (ADC1) pinine okunur. Gerilim algılandığında kenetlenme başarılı sayılır ve SQLite'a kaydedilir. Güç hatlarında 2x0,50 mm² veya 2x0,75 mm² (20–22 AWG) kalın güç kablosu kullanılır.
+* **Fiziksel Huni ve İstasyon Gövdesi:** 4–5 mm mat siyah Dekota/Foreks veya fotoblok (ilk prototipte çift kat kalın karton) kullanılarak 25x25 cm alt taban, 25x25 cm arka dik duvar, 2 adet 25x5 cm içe daralan huni kılavuz çıtası ve 10x10 cm kareden çapraz kesilen 90° arka destek üçgenleri oluşturulur; istasyonda 2 adet 10x10 cm FR2 bakır plaket temas şeridi ve mat A4 kâğıda basılı ArUco DICT\_5X5\_50 etiketi yer alır.  
+* **İstasyon Beslemesi ve Sigorta:** İstasyona Xiaomi 5V 3A (33W MDY-16-EF) USB-A adaptör \+ 1,5 m USB-A to Type-C kablo \+ Type-C Breakout kartı (alternatif 5.5x2.1 mm Dişi DC Jack) bağlanır. Adaptör çıkışında birincil kısa devre koruması olarak 2A 5x20 mm cam sigorta \+ kablolu sigorta yuvası (yedek/alternatif 1,5A PTC termistör) kullanılır. Tampon vidalarından giren gerilim, araç içindeki 2S 8.4V 2A Type-C step-up şarj modülüne iletilir.  
+* **Schottky Diyot (Ters Akım Koruması):** Ön tampon (+) vidası ile 2S 8.4V 2A Type-C şarj modülü VIN+ girişi arasına birincil olarak 3A 40V 1N5822 Schottky diyot (düşük akım yedeği 1N5819; yüksek kayıplı 1N5408 kullanılmaz) seri bağlanır. Diyot pil geriliminin dışarıdaki vidalara çıkmasını engeller. Montaj sırasında 5 V adaptör çıkışından sigorta, kablo, bakır temas yüzeyi ve 1N5822 diyot (\~0,35–0,45 V) kayıpları geçildikten sonra şarj yükü altında 2S şarj modülü VIN+ girişinde en az 4,5 V gerilim kaldığı multimetre ile doğrulanır.  
+* **Şarj Temas Algılama ve Kablolama:** Birincil kenetlenme doğrulaması GPIO 1 (ADC1) üzerinden 5V temas gerilimi (22k/22k bölücü \+ 100nF \-\> 2,50V) ile yapılır; ayrıca yardımcı mekanik/manyetik temas teyidi için MC-38 Manyetik Kenetlenme Sensörü şasinin ön kısmına, hoparlör mıknatısından olabildiğince uzağa yerleştirilir. (Ana ESP32-S3 CAM kartındaki 12 kullanılabilir GPIO pini çekirdek donanımlarla dolu olduğundan, MC-38 ana karttan pin harcamayan yedek/opsiyonel mekanik sensör olarak tutulur; birincil kenetlenme doğrulaması GPIO 1 ADC gerilim okuma ile yapılır.) Güç hatlarında 22 AWG kırmızı/siyah silikon güç kablosu ve 3 mm / 8 mm ısıyla daralan makaron kullanılır.
 
 # **4\. Sistem ve Donanım Yerleşim Şeması (Tam Sayfa Görünüm)**
 
@@ -108,46 +111,49 @@ Sürüş sırasında Wi-Fi veya internet bağlantısı kesilirse, robotun son al
 
 ## **5.1. Ana ESP32-S3-N16R8 WROOM CAM Pin Dağılım Tablosu (Tablo 1\)**
 
-**Tablo 1:** Ana ESP32-S3-N16R8 GPIO pin planı (tüm pinler firmware/include/pins.h içinde tanımlanır; OV2640 \[GPIO 4–18\], PSRAM \[GPIO 35–37\], USB \[GPIO 19,20\], UART0 \[GPIO 43,44\] ve Strapping \[GPIO 0,3,45,46\] pinleri ayrılmıştır)
+**Tablo 1:** Ana ESP32-S3-N16R8 GPIO pin planı (tüm pinler kök dizindeki include/pins.h içinde tanımlanır; OV2640 \[GPIO 4–13, 15–18\], PSRAM \[GPIO 35–37\], USB \[GPIO 19,20\], UART0 \[GPIO 43,44\] ve kullanılmayan Strapping \[GPIO 0,45,46\] pinleri ayrılmıştır; toplam 12 kullanılabilir GPIO pini tanımlıdır. Not: MicroSD yuvasına bağlı GPIO 38–40 pull-up dirençleri \[kart takılı olmadan\] ve GPIO 48 dahili RGB LED hattı ilk donanım testinde doğrulanır.)
 
 | Donanım / Fonksiyon | Pin Bağlantısı / Açıklama |
 | :---- | :---- |
 | Şarj Temas Algılama (ADC) | GPIO 1 (ADC1\_CH0) — 22k / 22k gerilim bölücü \+ 100nF (5 V → 2,50 V) |
-| Pil Voltajı Ölçümü (ADC) | GPIO 2 (ADC1\_CH1) — 47k / 22k gerilim bölücü \+ 100nF (maks. 2,68 V) |
+| Pil Voltajı Ölçümü (ADC) | GPIO 3 (ADC1\_CH2) — 47k / 22k gerilim bölücü \+ 100nF (maks. 2,68 V; dahili LED yükü yok, fabrika çıkışında JTAG eFuse yakılı olmadığından normal boot'u etkilemez) |
 | L298N Motor Sürücü (IN1, IN2, IN3, IN4) | GPIO 14, 21, 47, 48 (PWM / LEDC destekli) |
 | 3× HC-SR04 Ortak TRIG | GPIO 38 |
 | 3× HC-SR04 ECHO (Ön-Sol, Ön-Sağ, Arka) | GPIO 39, 40, 41 — 2,2k / 3,2k direnç bölücülü (5 V → 2,96 V) |
-| Kamera Tilt Servo (SG90) | GPIO 42 (Pan ekseni sonraya bırakılmıştır) |
+| Kamera Pan Servo (SG90, Sağ-Sol) | GPIO 2 — 45°–135° (±45°, merkez 90°; dijital PWM çıkışı olduğundan dahili IO2 LED'i sürüşü etkilemez). (B Planı: Donanım çakışması olursa arka HC-SR04 iptal edilip GPIO 41 kullanılır.) |
+| Kamera Tilt Servo (SG90, Yukarı-Aşağı) | GPIO 42 — 75°–120° (-15° / \+30°, merkez 90°) |
 | Yardımcı Ses Modülü (Faz 2\) | LILYGO T-Display ESP32-S3 üzerinde bağımsız (Ana karttan 0 pin) |
 
-## **5.2. Donanım Bileşenleri ve Tahmini Maliyet Tablosu (Tablo 2\)**
+## **5.2. Donanım Bileşenleri ve Gerçekleşen Maliyet Tablosu (Tablo 2\)**
 
-**Tablo 2:** ROB-24 donanım bileşenleri, adetleri ve tahmini bütçesi
+**Tablo 2:** ROB-24 donanım bileşenleri, adetleri ve fatura bazlı gerçekleşen maliyet dökümü (Trudyo, Robolink ve Motorobit faturaları baz alınmıştır; KDV dahildir)
 
-| Bileşen / Açıklama | Miktar | Tahmini Fiyat (TL) |
+| Bileşen / Açıklama | Miktar | Gerçekleşen / Tahmini Tutar (TL) |
 | :---- | :---- | :---- |
-| **Kontrol ve Kamera:** ESP32-S3-N16R8 WROOM CAM Geliştirme Kartı \+ OV2640 Kamera | 1 Adet | 750 \- 950 TL |
-| **Gövde ve Sürüş:** 4WD Robot Araba Şasi Kiti \+ 3x Mavi Plastik HC-SR04 Tutucu | 1 Set | 450 \- 600 TL |
-| **Motor Sürücü:** L298N Çift Kanallı DC Motor Sürücü Kartı | 1 Adet | 90 \- 120 TL |
-| **Kamera Hareketi:** SG90 Servo Motor \+ Tilt Kamera Tutucu Aparat | 1 Set | 150 \- 220 TL |
-| **Mesafe Algılama ve Dirençler:** 3× HC-SR04 Sensör \+ 22k / 47k / 2.2k / 1k Direnç Seti | 3 Adet | 150 \- 200 TL |
-| **Güç ve Koruma:** 2× 18650 Pil, 2S 5A Balanslı BMS, 2× LM2596 Regülatör, 470uF/100nF Kondansatörler | 1 Set | 350 \- 480 TL |
-| **Şarj ve İstasyon:** 2S 2A Type-C Boost Modülü, 1N5819/1N5822 Schottky Diyot, 2A/2.5A PTC Sigorta, Type-C Breakout & DC Jack, FR2 Bakır Plaket, 5mm Siyah Dekota | 1 Set | 350 \- 500 TL |
-| **Ses Grubu (Faz 2 Genişletme):** LILYGO T-Display ESP32-S3, INMP441 I2S Mikrofon, MAX98357A Amfi \+ 3W Hoparlör | 1 Set | 220 \- 320 TL |
-| **Montaj ve Kablolama:** 2x0.50/0.75 mm² Güç Kablosu, Elektrik Bandı, 1x40 Erkek Header, Jumper Kablo | 1 Set | 100 \- 150 TL |
-| **TOPLAM** | **Tahmini Genel Toplam** | **\~2.610 \- 3.540 TL (Çekirdek sistem: \~2.290 \- 3.070 TL)** |
+| **Kontrol ve Kamera:** ESP32-S3-N16R8 WROOM CAM Geliştirme Kartı \+ OV2640 Kamera | 1 Adet | 1.202,68 TL (Fatura) |
+| **Gövde ve Sürüş:** 4WD Robot Araba Şasi Kiti (459,38 TL) \+ 3× HC-SR04 Sensör Tutucu (76,50 TL) | 1 Set | 535,88 TL (Fatura) |
+| **Motor Sürücü:** L298N Çift Kanallı DC Motor Sürücü Kartı | 1 Adet | 84,19 TL (Fatura) |
+| **Kamera Hareketi:** 2× SG90 9g 180° Servo Motor (114,34 TL) \+ Robotistan Mini Pan Tilt Demonte Kit (\~38x36 mm, ayrı temin) | 1 Set | 114,34 TL \+ Pan-Tilt Kiti (\~120–160 TL) |
+| **Mesafe ve Kenetlenme:** 3× HC-SR04 Sensör (143,94 TL) \+ Dirençler \[2.2k(8), 1k(9), 22k(10), 47k(10): 26,62 TL\] \+ MC-38 Sensör (ayrı temin) | 1 Set | 170,56 TL \+ MC-38 (\~35–50 TL) |
+| **Güç ve Koruma:** 2× 18650 2600mAh Pil (392,68 TL), 2'li Pil Yuvası (25,53 TL), 2S 5A BMS (67,50 TL), 2× LM2596 (82,62 TL), 470uF(3) & 100nF(10) Kondansatör (27,00 TL), On/Off Anahtar (ayrı temin) | 1 Set | 595,33 TL \+ Anahtar (\~15–20 TL) |
+| **Şarj ve İstasyon:** 2× 10x10cm FR2 Bakır Plaket (52,52 TL), 2S 8.4V 2A Type-C Şarj Modülü (79,50 TL), 4× 1N5819 (24,00 TL), Type-C Breakout (24,00 TL), 2× Sigorta Yuvası \+ 10× 2A Cam Sigorta (31,20 TL), 4× 1N5822 3A Diyot (19,97 TL), 4× 1.5A PTC (9,98 TL), 1,5m USB-A to Type-C Kablo (56,16 TL); Xiaomi 5V 3A Adaptör (mevcut), Dişi DC Jack (ayrı temin), 4–5mm Siyah Dekota/Fotoblok & Yapıştırıcı (yerel temin) | 1 Set | 297,33 TL \+ Yerel Gövde/Sarf (\~150–300 TL) |
+| **Montaj, Kablolama ve Prototipleme:** 4m 22 AWG Silikon Kablo (87,36 TL), 3mm & 8mm Makaron (36,19 TL), Delikli Plaketler 5x5 & 5x10cm (33,88 TL), 4× 2 Pinli Klemens (27,46 TL), Breadboardlar \[2 orta \+ 2 mini: 96,82 TL\], Erkek/Dişi Pin Headerlar (29,36 TL), 80 Jumper Kablo (73,78 TL), 2× İzole Bant (57,20 TL), M3 Metal/Plastik Aralayıcı-Somun-Vidalar (60,54 TL), Çift Taraflı Köpük Bant (yerel temin) | 1 Set | 502,59 TL \+ Köpük Bant (\~40–70 TL) |
+| **Ses Grubu (Faz 2 Genişletme):** 4 Ohm 3W 40 mm Hoparlör (109,20 TL); LILYGO T-Display ESP32-S3, INMP441 Mikrofon ve MAX98357A Amfi halihazırda mevcuttur | 1 Set | 109,20 TL (Yeni) \+ Mevcut Modüller |
+| **Kargo ve İndirim (3 Fatura):** Trudyo İndirimi (-50,00 TL, kargo ücretsiz) \+ Robolink Kargo (119,00 TL) \+ Motorobit Kargo (137,00 TL) | 3 Sipariş | \+206,00 TL (Net) |
+| **Proje Kapsamı Dışı Yedek / Deney Bileşenleri (Trudyo):** DHT11 (51,20 TL), HC-SR501 PIR (42,10 TL), 5V Röle (37,34 TL), SW-520D (9,44 TL), 4× 1N5408 Diyot (14,32 TL), 3× 5mm Beyaz LED (1,59 TL) | 1 Grup | 155,99 TL (Çekirdek hariç) |
+| **GENEL TOPLAM** | **3 Fatura Ödenen / Proje Toplamı** | **3 Fatura Ödenen: 3.974,09 TL (Yedekler hariç 3.818,10 TL) \| Ayrı ve yerel teminler dahil tahmini toplam: \~4.200 – 4.550 TL (Halihazırda mevcut LILYGO/ses/adaptör hariç)** |
 
-# **6\. Gelecek Geliştirmeler ve Genişletme Yolu (İkinci Aşama ve BTÜ Hedefleri)**
+# **6\. Gelecek Geliştirmeler ve Genişletme Yolu (İkinci Aşama ve Bilgisayar Tasarım Uygulamaları \[BTU\] Hedefleri)**
 
 Temel uzaktan sürüş, canlı görüntü ve otomatik şarj istasyonu çekirdeği tamamlandıktan sonra (veya Bilgisayar Tasarım Uygulamaları dersi kapsamında) sisteme şu iki ana modül entegre edilecektir:
 
 ## **6.1. Çift Yönlü Sesli İletişim (Telsiz / Bas-Konuş ve İkaz Sesleri)**
 
-Yardımcı LILYGO ESP32-S3 kontrol düğümü (Seçenek A) veya PCA9685 I2C çoğaltıcı (Seçenek B) üzerinden sisteme INMP441 I2S dijital mikrofon ve MAX98357A I2S ses amfisi \+ 3W hoparlör entegre edilir. Akustik yankıyı (echo) önlemek amacıyla arayüzde "Bas-Konuş" (konuşurken mikrofonun susturulması, dinlerken hoparlörün kapatılması) mantığı kullanılır. Ayrıca arayüzdeki butonlarla evde yalnız kalan yakına veya evcil hayvana önceden tanımlı sesli uyarılar (korna/çağrı sesi) çalınabilir.
+Yardımcı LILYGO ESP32-S3 kontrol düğümü (Seçenek A) veya PCA9685 I2C çoğaltıcı (Seçenek B) üzerinden sisteme INMP441 I2S dijital mikrofon ve MAX98357A I2S ses amfisi \+ 4 Ohm 3W 40 mm hoparlör entegre edilir. Akustik yankıyı (echo) önlemek amacıyla arayüzde "Bas-Konuş" (konuşurken mikrofonun susturulması, dinlerken hoparlörün kapatılması) mantığı kullanılır. Ayrıca arayüzdeki butonlarla evde yalnız kalan yakına veya evcil hayvana önceden tanımlı sesli uyarılar (korna/çağrı sesi) çalınabilir.
 
 ## **6.2. İlişkisel Veritabanı Katmanı (SQLite — 1:1, 1:N ve M:N Mimari)**
 
-Python sunucusu üzerinde `PRAGMA foreign_keys = ON;` kısıtıyla çalışan 8 tablolu ilişkisel bir SQLite veritabanı kurularak sistemin tüm geçmişi kayıt altına alınır:
+Çekirdek teslimde (Faz 1\) yalnızca temel oturum, park/olay loglaması ve CSV dışa aktarımı için kullanılan SQLite veritabanı, ikinci aşamada (BTU kapsamı) PRAGMA foreign\_keys \= ON; kısıtıyla çalışan rol tabanlı yetkilendirme ve fotoğraf arşivi dahil 8 tablolu tam ilişkisel mimariye genişletilir:
 
 * **1\. kullanicilar (id, kullanici\_adi, sifre\_hash):** Sisteme giriş yapan kullanıcılar.  
 * **2\. yetkiler (id, ad):** 'surus', 'izleme', 'fotograf\_silme' gibi yetki tanımları.  
@@ -164,17 +170,23 @@ Python sunucusu üzerinde `PRAGMA foreign_keys = ON;` kısıtıyla çalışan 8 
 
 Projenin Antigravity IDE ve versiyon kontrol disiplinine uygun dizin mimarisi:
 
-* **firmware/:** ESP32-S3 PlatformIO/Arduino C++ gömülü kodları (include/pins.h, include/secrets.example.h içerir).  
+* **Kök dizin (PlatformIO / ESP32-S3 Gömülü Kodlar):** platformio.ini, src/, include/pins.h ve include/secrets.example.h doğrudan depo kökünde yer alır (ayrı bir firmware/ alt klasörü yerine standart PlatformIO kök yapısı kullanılır).  
 * **server/:** Python FastAPI \+ WebSockets \+ SQLite arka plan servisi.  
 * **web/:** HTML/CSS/JS tabanlı parola korumalı kontrol arayüzü.  
 * **docking/:** OpenCV kamera kalibrasyon ve ArUco Adım-Dur-Bak-Düzelt park kontrolcü modülü.  
 * **tests/:** pytest birim/kayıtlı-kare testleri ve Matplotlib ölçüm/grafik betikleri.  
 * **docs/:** Şemalar ve ölçüm CSV dosyaları (.env.example ve .gitignore kökte yer alır).
 
+**Çalışma Modları (Kademeli Geliştirme ve Sunum Güvencesi):**
+
+* **Mod 0 (Direkt ESP32 / SoftAP Kurtarıcı Mod):** Ev Wi-Fi'si veya internet olmadığında ESP32-S3 kendi SoftAP ağını (ör. ROB24\_AP) açarak gömülü hafif web arayüzünden canlı MJPEG video, sürüş, Pan-Tilt, yerel engel freni ve 1 sn fail-safe ile bağımsız çalışır.  
+* **Mod 1 (Yerel Python Sunucu):** Ev ağında FastAPI \+ Uvicorn \+ WebSockets \+ OpenCV \+ SQLite çalışır; geliştirme ve ArUco park testleri burada yapılır.  
+* **Mod 2 (Bulut VPS \+ TLS):** Robot ev Wi-Fi'sinden modemde sıfır port yönlendirme ile HTTPS/WSS bulut sunucusuna bağlanır; dış ağdan parola korumalı kontrol sağlanır.
+
 ## **7.2. WebSocket Mesaj Sözleşmesi (Özet)**
 
-**Robot \-\> Sunucu:** Binary JPEG video kareleri; JSON telemetri (type: telemetry, dist\_fl, dist\_fr, dist\_rear, v\_bat, charging, brake\_active, tilt\_angle); Komut onayı (type: ack, seq).  
-**Sunucu \-\> Robot:** JSON sürüş komutları (type: drive, seq, left, right, duration\_ms); Servo komutları (type: servo, seq, tilt); Mod/fren komutları (type: mode, brake\_override, docking\_active); Kalp atışı (type: heartbeat, ts).
+**Robot \-\> Sunucu:** Binary JPEG video kareleri; JSON telemetri (type: telemetry, dist\_fl, dist\_fr, dist\_rear, v\_bat, charging, brake\_active, pan\_angle, tilt\_angle); Komut onayı (type: ack, seq).  
+**Sunucu \-\> Robot:** JSON sürüş komutları (type: drive, seq, left, right, duration\_ms — gömülü tarafta yön değişiminde \~100 ms duraklama ve PWM rampa uygulanır); Servo komutları (type: servo, seq, pan, tilt — yazılımsal sınırlar pan: 45–135, tilt: 75–120 ve yavaş adımlı dönüş); Mod/fren komutları (type: mode, brake\_override, docking\_active — docking\_active true olduğunda Pan ve Tilt otomatik 90° merkeze kilitlenir ve acil engel freni devre dışı bırakılır); Kalp atışı (type: heartbeat, ts — \<= 1000 ms zaman aşımında yerel motor durdurma).
 
 ## **7.3. Başarı Ölçütleri ve Ölçüm Planı**
 
@@ -182,4 +194,17 @@ Projenin Antigravity IDE ve versiyon kontrol disiplinine uygun dizin mimarisi:
 * **Bağlantı Kesme (Fail-Safe):** 10/10 denemede \<= 1 saniye içinde durma.  
 * **Engel Freni:** 0,3 m/s hızla yaklaşmada 10/10 engele değmeden durma ve şeritmetre ölçümü.  
 * **Görüntü ve Gecikme:** 320x240 çözünürlükte internet üzerinden \>= 10 FPS; yerel ve uzak sunucuda 200'er komut gecikmesi ölçümü (medyan \< 300 ms ve 95\. yüzdelik); ekran-saat yöntemiyle 30 fotoğraflık görüntü gecikmesi ölçümü.  
-* **Güvenlik, Depo Disiplini ve AI Beyanı:** Router'da sıfır açık port, parolasız erişim kapalı, gizli bilgi depoya girmez, dönem boyunca küçük ve düzenli Git commit'leri atılır, tüm ölçüm verileri SQLite'tan CSV'ye aktarılır ve final raporunda yapay zekâ araç kullanım beyanı eklenir.
+* **Güvenlik, Depo Disiplini ve AI Beyanı:** Router'da sıfır açık port, parolasız erişim kapalı, gizli bilgi depoya girmez, dönem boyunca küçük ve düzenli Git commit'leri atılır, tüm ölçüm verileri SQLite'tan CSV'ye aktarılır ve final raporunda yapay zekâ araç kullanım beyanı eklenir.  
+* **Teslim Paketi İçeriği:** Final teslim paketinde rapor (PDF), kod deposu, ölçüm CSV dosyaları, güç/şarj şeması ve ev halkından kimsenin görünmediği en fazla 2–3 dakikalık demo videosu yer alır.
+
+# **8\. Önemli Montaj, Donanım ve Uygulama Notları**
+
+Fiziksel montaj, kablolama ve test aşamalarında unutulmaması gereken kritik mühendislik noktaları aşağıda özetlenmiştir:
+
+* **ESP32-S3 CAM Pin Sıkışıklığı ve LILYGO Kullanımı:** Ana ESP32-S3-N16R8 CAM kartında kamera ve OPI PSRAM pinleri ayrıldıktan sonra kalan boş GPIO pinleri motor sürücü (L298N), 3 adet HC-SR04 sensör, 2 adet SG90 Pan-Tilt servo ve ADC voltaj/şarj okuma hatlarıyla neredeyse tamamen dolmaktadır. Ses genişletmesi için yardımcı LILYGO T-Display S3 düğümü (Bölüm 2.2 — Seçenek A) kullanıldığında INMP441 mikrofon ve MAX98357A amfi \+ hoparlör doğrudan LILYGO pinlerine bağlanır; böylece ana ESP32-S3 CAM kartında pin sıkışıklığı yaşanmaz ve harici pin genişleticiye (PCF8574 / PCA9685) gerek kalmaz.  
+* **Güç Hattı İzolasyonu ve Brownout Koruması (2× LM2596):** 40 mm 4 Ohm 3W hoparlör ve amfi yüksek seste anlık 700 mA üzeri akım çekebileceğinden ana ESP32-S3 CAM kartını besleyen LM2596 \#1 hattına kesinlikle bağlanmamalıdır. LM2596 \#1 (5,00 V) yalnızca ESP32-S3 CAM ve 3× HC-SR04 sensörleri; LM2596 \#2 (5,00 V) ise 2 adet SG90 Pan-Tilt servo, LILYGO T-Display S3 ve MAX98357A hoparlör amfisini beslemelidir. LILYGO kartı 1S uyumlu olduğundan doğrudan 2S (8,4 V) pile bağlanmamalı, mutlaka 5 V regüle hattan beslenmelidir.  
+* **Hoparlör Mıknatısı ve MC-38 Sensör Mesafesi:** 40 mm 4 Ohm 3W hoparlörün arkasındaki güçlü mıknatıs, MC-38 manyetik kenetlenme sensörünü yanlışlıkla "istasyona oturdu" şeklinde tetikleyebilir. Hoparlör şaside MC-38 sensöründen mümkün olduğunca uzağa (örneğin arka veya üst kata) yerleştirilmelidir. (MC-38 yedek/opsiyonel sensör olup birincil doğrulama ADC gerilim okumasıdır.)  
+* **Pil Yuvasının İnce Kablolarının Değiştirilmesi:** 2'li 18650 pil yuvası üzerinde fabrikasyon olarak gelen ince kablolar (\~26 AWG) 4 motor, kamera ve ses yükü altında ısınıp voltaj düşümüne yol açar. Montaj sırasında yuvanın kendi kabloları mümkün olduğunca kısaltılmalı ve pil, BMS, anahtar, L298N ve şarj hatlarında 22 AWG (veya 20 AWG) silikon güç kablosu kullanılmalıdır.  
+* **5A BMS Kilitlenmesi ve Yazılımsal PWM Rampa:** 4WD araç tam hız ileri giderken aniden tam hız geri komutu verilirse 4 motorun çekeceği anlık ters pik akım (4A–5A üzeri) 2S 5A BMS koruma kartını kilitleyebilir (BMS korumaya geçtiğinde şarja takılmadan tekrar açılmayabilir). Bunu önlemek için gömülü yazılımda yön değişimlerinde yaklaşık 100 ms duraklama ve yumuşak hızlanma (PWM rampa) uygulanmalıdır.  
+* **Şarj İstasyonu Sigorta, Diyot ve Montaj Bağlantıları:** İstasyon Xiaomi 5V 3A besleme çıkışında kısa devre koruması olarak 2A 5×20 mm cam sigorta \+ kablolu yuva (alternatif olarak 1,5A–2A PTC sigorta) ve robotun ön şarj (+) girişinde düşük voltaj kayıplı 1N5822 (3A) Schottky diyot kullanılmalıdır. Delikli plaket üzerindeki kalın güç/şarj bağlantılarında lehim sökmeden kolay bakım için 2 pinli vidalı PCB klemens, ESP32-S3 kartı içinse sökülüp takılabilir dişi pin header kullanılması önerilir.  
+* **Laboratuvar Çalışmaları ve Pan-Tilt Montaj Notu:** ESP32-S3 pin header lehimleme, pil/BMS/şarj kablolaması ve LM2596 5,00 V hassas ayarları laboratuvarda 1–2 oturumda multimetre ile tamamlanır. Pan-Tilt aparatında pinlerin dik plakaya çarpmaması için kart sırtına orta köpük bant takozu veya 3D yazıcı kızak tutucu uygulanır.
