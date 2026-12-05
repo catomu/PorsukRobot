@@ -1,4 +1,4 @@
-"""PorsukRobot (ROB-24) FastAPI + WebSocket aktarma sunucusu ve parola korumali Web UI."""
+"""PorsukRobot (ROB-24) FastAPI + WebSocket + SQLite sunucusu ve parola korumali Web UI."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import datetime
 import hmac
 import json
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -19,6 +19,7 @@ from server.config import Settings, WEB_DIR, get_settings
 from server.hub import RobotHub
 from server.protocol import parse_client_command
 from server.simulator import InProcessSimulator
+from server.storage import EXPORTABLE_TABLES, StorageManager
 
 
 class LoginRequest(BaseModel):
@@ -30,6 +31,11 @@ class SimulatorToggleRequest(BaseModel):
     enabled: bool | None = None
 
 
+class CleanupRequest(BaseModel):
+    target: Literal["photos", "all"] = "photos"
+    confirm: bool = False
+
+
 def _is_https_request(request: Request) -> bool:
     forwarded = request.headers.get("x-forwarded-proto", "").lower()
     return request.url.scheme == "https" or forwarded == "https"
@@ -37,9 +43,17 @@ def _is_https_request(request: Request) -> bool:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
+    storage = StorageManager(
+        database_path=cfg.database_path,
+        photo_dir=cfg.photo_dir,
+        save_photos_to_disk=cfg.save_photos_to_disk,
+    )
     hub = RobotHub(
         heartbeat_interval_ms=cfg.heartbeat_interval_ms,
         fps_stale_timeout_s=cfg.fps_stale_timeout_s,
+        storage=storage,
+        battery_warn_v=cfg.battery_warn_v,
+        deployment_env=cfg.deployment_env,
     )
     sessions = SessionManager(cfg)
     simulator = InProcessSimulator(hub, fps=15.0)
@@ -54,9 +68,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await simulator.stop()
             stop_event.set()
             await hb_task
+            storage.close()
 
-    app = FastAPI(title="PorsukRobot Control Server", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="PorsukRobot Control Server", version="0.3.0", lifespan=lifespan)
     app.state.settings = cfg
+    app.state.storage = storage
     app.state.hub = hub
     app.state.sessions = sessions
     app.state.simulator = simulator
@@ -64,12 +80,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
-    def require_user(request: Request) -> str:
+    def require_session(request: Request) -> tuple[str, int | None]:
         token = request.cookies.get(sessions.cookie_name)
-        username = sessions.verify_token(token)
-        if not username:
+        parsed = sessions.verify_token_payload(token)
+        if parsed is None:
             raise HTTPException(status_code=401, detail="Oturum acilmamis veya suresi dolmus")
-        return username
+        return parsed
 
     # --- Web UI ve PWA Dosyalari ---
 
@@ -91,9 +107,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/login")
     async def api_login(body: LoginRequest, request: Request, response: Response) -> dict:
-        if not sessions.verify_credentials(body.username.strip(), body.password):
+        username = body.username.strip()
+        if not sessions.verify_credentials(username, body.password):
             raise HTTPException(status_code=401, detail="Kullanici adi veya parola hatali")
-        token = sessions.create_token(body.username.strip())
+        session_id = storage.start_session(username)
+        hub.active_session_id = session_id
+        token = sessions.create_token(username, session_id=session_id)
         response.set_cookie(
             key=sessions.cookie_name,
             value=token,
@@ -105,20 +124,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return {
             "ok": True,
-            "username": body.username.strip(),
+            "username": username,
+            "session_id": session_id,
             "config": cfg.to_ui_config(),
         }
 
     @app.post("/api/logout")
-    async def api_logout(response: Response) -> dict:
+    async def api_logout(request: Request, response: Response) -> dict:
+        token = request.cookies.get(sessions.cookie_name)
+        parsed = sessions.verify_token_payload(token)
+        if parsed is not None and parsed[1] is not None:
+            storage.end_session(parsed[1])
+            if hub.active_session_id == parsed[1]:
+                hub.active_session_id = None
         response.delete_cookie(key=sessions.cookie_name, path="/")
         return {"ok": True}
 
     @app.get("/api/me")
-    async def api_me(username: str = Depends(require_user)) -> dict:
+    async def api_me(sess: tuple[str, int | None] = Depends(require_session)) -> dict:
+        username, session_id = sess
         return {
             "authenticated": True,
             "username": username,
+            "session_id": session_id,
             "config": cfg.to_ui_config(),
             "mode": hub.get_mode_state(),
             "robot_connected": hub.robot_connected,
@@ -128,7 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/simulator/toggle")
     async def api_simulator_toggle(
         body: SimulatorToggleRequest | None = None,
-        _user: str = Depends(require_user),
+        _sess: tuple[str, int | None] = Depends(require_session),
     ) -> dict:
         want_on = (not simulator.active) if (body is None or body.enabled is None) else body.enabled
         if want_on:
@@ -151,10 +179,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def health() -> JSONResponse:
         return JSONResponse(hub.get_health())
 
-    # --- Parola Korumali Canli Video ve Anlik Fotograf ---
+    # --- Parola Korumali Canli Video ve Yerel Fotograf Arsivi ---
 
     @app.get("/stream")
-    async def mjpeg_stream(_user: str = Depends(require_user)) -> StreamingResponse:
+    async def mjpeg_stream(_sess: tuple[str, int | None] = Depends(require_session)) -> StreamingResponse:
         async def frame_generator() -> AsyncGenerator[bytes, None]:
             last_seq = -1
             while True:
@@ -178,16 +206,76 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/snapshot")
     async def api_snapshot(
         download: bool = Query(default=False),
-        _user: str = Depends(require_user),
+        save: bool = Query(default=True),
+        sess: tuple[str, int | None] = Depends(require_session),
     ) -> Response:
         frame = hub.latest_frame
         if frame is None:
             raise HTTPException(status_code=503, detail="Henuz kamera karesi alinamadi")
+
+        _, session_id = sess
+        saved_meta: dict | None = None
+        if save:
+            saved_meta = storage.save_photo(frame, session_id=session_id)
+
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        headers = {"Cache-Control": "no-store"}
+        filename = saved_meta["filename"] if saved_meta else f"porsuk_{stamp}.jpg"
+        headers = {
+            "Cache-Control": "no-store",
+            "X-Photo-Saved": "true" if (saved_meta and saved_meta["saved_to_disk"]) else "false",
+            "X-Photo-Filename": filename,
+        }
         if download:
-            headers["Content-Disposition"] = f'attachment; filename="porsuk_{stamp}.jpg"'
+            headers["Content-Disposition"] = f'attachment; filename="{filename}"'
         return Response(content=frame, media_type="image/jpeg", headers=headers)
+
+    # --- SQLite Istatistik, Fotograf Listesi, CSV Disa Aktarma ve Temizlik ---
+
+    @app.get("/api/stats")
+    async def api_stats(_sess: tuple[str, int | None] = Depends(require_session)) -> dict:
+        return storage.get_summary()
+
+    @app.get("/api/photos")
+    async def api_photos(
+        limit: int = Query(default=20, ge=1, le=100),
+        _sess: tuple[str, int | None] = Depends(require_session),
+    ) -> dict:
+        return {
+            "save_photos_to_disk": storage.save_photos_to_disk,
+            "items": storage.list_recent_photos(limit=limit),
+        }
+
+    @app.get("/api/export/{table_name}.csv")
+    async def api_export_csv(
+        table_name: str,
+        _sess: tuple[str, int | None] = Depends(require_session),
+    ) -> Response:
+        if table_name not in EXPORTABLE_TABLES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Desteklenmeyen tablo: {table_name}. Gecerli tablolar: {sorted(EXPORTABLE_TABLES)}",
+            )
+        csv_text = storage.export_table_csv(table_name)
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        return Response(
+            content=csv_text.encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Disposition": f'attachment; filename="porsuk_{table_name}_{stamp}.csv"',
+            },
+        )
+
+    @app.post("/api/archive/cleanup")
+    async def api_archive_cleanup(
+        body: CleanupRequest,
+        _sess: tuple[str, int | None] = Depends(require_session),
+    ) -> dict:
+        if not body.confirm:
+            raise HTTPException(status_code=400, detail="Temizlik icin confirm=true gereklidir")
+        if body.target == "all":
+            return {"ok": True, "result": storage.cleanup_all_logs(dry_run=False)}
+        return {"ok": True, "result": storage.cleanup_photos(dry_run=False)}
 
     # --- Robot WebSocket (Token Korumali) ---
 
@@ -227,13 +315,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.websocket("/ws/client")
     async def client_ws_endpoint(ws: WebSocket) -> None:
         token = ws.cookies.get(sessions.cookie_name)
-        username = sessions.verify_token(token)
-        if not username:
+        parsed = sessions.verify_token_payload(token)
+        if parsed is None:
             await ws.close(code=4401, reason="Yetkisiz istemci oturumu")
             return
+        _, session_id = parsed
 
         await ws.accept()
-        await hub.add_client(ws)
+        await hub.add_client(ws, session_id=session_id)
         try:
             while True:
                 raw = await ws.receive_json()

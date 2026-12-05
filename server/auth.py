@@ -41,20 +41,22 @@ class SessionManager:
         pass_ok = hmac.compare_digest(password.encode("utf-8"), self._password.encode("utf-8"))
         return user_ok and pass_ok
 
-    def create_token(self, username: str) -> str:
+    def create_token(self, username: str, session_id: int | None = None) -> str:
         now = int(time.time())
-        payload = {
+        payload: dict[str, object] = {
             "sub": username,
             "iat": now,
             "exp": now + self._ttl_seconds,
             "nonce": secrets.token_hex(8),
         }
+        if session_id is not None:
+            payload["sid"] = session_id
         payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
         sig = hmac.new(self._secret, payload_b64.encode("ascii"), hashlib.sha256).digest()
         return f"{payload_b64}.{_b64url_encode(sig)}"
 
-    def verify_token(self, token: str | None) -> str | None:
-        """Gecerli oturum varsa kullanici adini, yoksa None dondurur."""
+    def verify_token_payload(self, token: str | None) -> tuple[str, int | None] | None:
+        """Gecerli oturum varsa (kullanici_adi, oturum_id) dondurur, yoksa None."""
         if not token or "." not in token:
             return None
         parts = token.split(".", 1)
@@ -76,8 +78,14 @@ class SessionManager:
 
         exp = payload.get("exp")
         sub = payload.get("sub")
+        sid = payload.get("sid")
         if not isinstance(exp, int) or not isinstance(sub, str):
             return None
         if exp < int(time.time()):
             return None
-        return sub
+        return sub, sid if isinstance(sid, int) else None
+
+    def verify_token(self, token: str | None) -> str | None:
+        """Gecerli oturum varsa kullanici adini, yoksa None dondurur."""
+        parsed = self.verify_token_payload(token)
+        return parsed[0] if parsed is not None else None

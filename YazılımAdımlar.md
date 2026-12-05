@@ -34,8 +34,8 @@ Bu dosya projenin tüm yazılım adımlarını, donanım bağımlılıklarını 
   - **"Anlık Fotoğraf"**, **"Park Et"**, **"Park İptal"** ve **"Engel Frenini Yok Say"** butonları.
 - **Doğrulama:** Hem PC tarayıcısından hem aynı ağdaki telefon tarayıcısından giriş yapılıp canlı görüntü izlenir, tüm butonlar ESP32'ye `seq/ACK` ile ulaşır.
 
-### [ ] Yazılım Adım 3 — SQLite Loglama, Fotoğraf Arşivi ve CSV Dışa Aktarma
-- **Kapsam:** `server/` + `tests/`.
+### [x] Yazılım Adım 3 — SQLite Loglama, Fotoğraf Arşivi ve CSV Dışa Aktarma
+- **Kapsam:** `server/storage.py`, `server/cleanup.py`, `server/app.py`, `server/hub.py`, `web/` + `tests/test_storage_step3.py`.
 - **Yapılacaklar:**
   - Faz 1 SQLite veritabanı (`data/porsukrobot.db`, `.gitignore` içinde): oturum, olay (`engel_uyarisi`, `baglanti_koptu`, `park_denemesi`, `dusuk_pil`), park detayları ve gecikme kayıtları.
   - Arayüzden anlık fotoğraf yakalayıp yalnızca yerel `captures/photos/` klasörüne kaydetme + dönem sonu temizleme yordamı.

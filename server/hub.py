@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import deque
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import WebSocket
 
@@ -21,6 +21,9 @@ from server.protocol import (
     TelemetryMessage,
 )
 
+if TYPE_CHECKING:
+    from server.storage import StorageManager
+
 
 class RobotHub:
     """Tek bir robot baglantisini ve birden fazla istemciyi yoneten durum merkezi."""
@@ -29,9 +32,16 @@ class RobotHub:
         self,
         heartbeat_interval_ms: int = 300,
         fps_stale_timeout_s: float = 2.5,
+        storage: StorageManager | None = None,
+        battery_warn_v: float = 7.1,
+        deployment_env: str = "yerel",
     ) -> None:
         self.heartbeat_interval_ms = heartbeat_interval_ms
         self.fps_stale_timeout_s = fps_stale_timeout_s
+        self.storage = storage
+        self.battery_warn_v = battery_warn_v
+        self.deployment_env = deployment_env
+
         self._robot_ws: WebSocket | None = None
         self._robot_lock = asyncio.Lock()
         self._clients: set[WebSocket] = set()
@@ -49,8 +59,18 @@ class RobotHub:
         self.docking_active: bool = False
         self.stream_enabled: bool = True
         self.simulator_active: bool = False
+        self.active_session_id: int | None = None
 
-        self._pending_seqs: dict[int, float] = {}
+        # Olay spam onleme ve park denemesi takibi
+        self._prev_brake_active: bool = False
+        self._prev_failsafe_active: bool = False
+        self._last_obstacle_log_ts: float = 0.0
+        self._last_low_bat_log_ts: float = 0.0
+        self._docking_started_at: float | None = None
+        self._docking_logged_success: bool = False
+
+        # seq -> (gonderim_zamani, komut_tipi)
+        self._pending_seqs: dict[int, tuple[float, str]] = {}
         self._started_at: float = time.monotonic()
         self._robot_connected_at: float | None = None
         self._auto_seq: int = 100000
@@ -111,6 +131,8 @@ class RobotHub:
             self._robot_ws = ws
             self._robot_connected_at = time.monotonic()
             self._pending_seqs.clear()
+            self._prev_brake_active = False
+            self._prev_failsafe_active = False
         if old is not None and old is not ws:
             try:
                 await old.close(code=1000, reason="Yeni robot baglantisi geldi")
@@ -127,15 +149,37 @@ class RobotHub:
 
     async def detach_robot(self, ws: WebSocket) -> None:
         changed = False
+        was_docking = False
+        dock_elapsed = 0.0
         async with self._robot_lock:
             if self._robot_ws is ws:
                 self._robot_ws = None
                 self._robot_connected_at = None
                 self._pending_seqs.clear()
+                if self.docking_active and self._docking_started_at is not None and not self._docking_logged_success:
+                    was_docking = True
+                    dock_elapsed = time.monotonic() - self._docking_started_at
                 self.docking_active = False
+                self._docking_started_at = None
+                self._docking_logged_success = False
                 self._frame_timestamps.clear()
                 changed = True
         if changed:
+            if self.storage is not None:
+                kaynak = "simulator" if self.simulator_active else "robot"
+                self.storage.log_event(
+                    "baglanti_koptu",
+                    note=f"WebSocket baglantisi kesildi ({kaynak})",
+                    session_id=self.active_session_id,
+                )
+                if was_docking:
+                    self.storage.log_docking_attempt(
+                        duration_s=dock_elapsed,
+                        success=False,
+                        charge_detected=False,
+                        note="Park sirasinda baglanti kesildi",
+                        session_id=self.active_session_id,
+                    )
             await self.broadcast_json(
                 {
                     "type": "status",
@@ -147,8 +191,10 @@ class RobotHub:
 
     # --- Istemci Baglanti Yonetimi ---
 
-    async def add_client(self, ws: WebSocket) -> None:
+    async def add_client(self, ws: WebSocket, session_id: int | None = None) -> None:
         self._clients.add(ws)
+        if session_id is not None:
+            self.active_session_id = session_id
         await ws.send_json(
             {
                 "type": "status",
@@ -200,23 +246,91 @@ class RobotHub:
             return last_seq, None
         return self._frame_seq, self._latest_frame
 
-    # --- Robot Mesaj Isleme ---
+    # --- Robot Mesaj Isleme ve SQLite Olay/Gecikme Kaydi ---
+
+    def _record_telemetry_events(self, msg: TelemetryMessage) -> None:
+        if self.storage is None:
+            return
+        now = time.monotonic()
+
+        # 1. Acil engel freni (yukselen kenar + 5 sn bekleme suresi)
+        if msg.brake_active and not self._prev_brake_active and (now - self._last_obstacle_log_ts) >= 5.0:
+            self._last_obstacle_log_ts = now
+            self.storage.log_event(
+                "engel_uyarisi",
+                note=f"Acil fren aktif (fl={msg.dist_fl:.1f} cm, fr={msg.dist_fr:.1f} cm)",
+                session_id=self.active_session_id,
+            )
+        self._prev_brake_active = msg.brake_active
+
+        # 2. Yerel fail-safe (yukselen kenar)
+        if msg.failsafe_active and not self._prev_failsafe_active:
+            self.storage.log_event(
+                "baglanti_koptu",
+                note="Robot yerel 1 sn fail-safe tetiklendi",
+                session_id=self.active_session_id,
+            )
+        self._prev_failsafe_active = msg.failsafe_active
+
+        # 3. Dusuk pil uyarisi (0.5V < v_bat <= esik, sarjda degil, 60 sn bekleme)
+        if (
+            msg.v_bat > 0.5
+            and msg.v_bat <= self.battery_warn_v
+            and not msg.charging
+            and (now - self._last_low_bat_log_ts) >= 60.0
+        ):
+            self._last_low_bat_log_ts = now
+            self.storage.log_event(
+                "dusuk_pil",
+                note=f"Pil voltaji dusuk: {msg.v_bat:.2f} V",
+                session_id=self.active_session_id,
+            )
+
+        # 4. Otomatik park basarisi (park aktifken sarj algilandiginda 1 kez kaydet)
+        if (
+            self.docking_active
+            and msg.charging
+            and self._docking_started_at is not None
+            and not self._docking_logged_success
+        ):
+            self._docking_logged_success = True
+            elapsed = now - self._docking_started_at
+            self.storage.log_docking_attempt(
+                duration_s=elapsed,
+                success=True,
+                charge_detected=True,
+                note="Sarj temasi algilandi (otomatik park basarili)",
+                session_id=self.active_session_id,
+            )
 
     async def handle_robot_json(self, payload: dict[str, Any]) -> None:
         msg_type = payload.get("type")
         if msg_type == "telemetry":
             msg = TelemetryMessage.model_validate(payload)
+            self._record_telemetry_events(msg)
             data = msg.model_dump()
             data["server_fps"] = self.current_fps
             self.last_telemetry = data
             await self.broadcast_json(data)
         elif msg_type == "ack":
             ack = AckMessage.model_validate(payload)
-            sent_at = self._pending_seqs.pop(ack.seq, None)
+            pending = self._pending_seqs.pop(ack.seq, None)
             rtt_ms: float | None = None
-            if sent_at is not None:
+            cmd_type = "unknown"
+            if pending is not None:
+                sent_at, cmd_type = pending
                 rtt_ms = round((time.monotonic() - sent_at) * 1000.0, 2)
                 self.last_ack_rtt_ms = rtt_ms
+                if self.storage is not None:
+                    env_label = "simulator" if self.simulator_active else self.deployment_env
+                    self.storage.log_latency(
+                        seq=ack.seq,
+                        command_type=cmd_type,
+                        rtt_ms=rtt_ms,
+                        ok=ack.ok,
+                        env_label=env_label,
+                        session_id=self.active_session_id,
+                    )
             out = ack.model_dump()
             out["rtt_ms"] = rtt_ms
             await self.broadcast_json(out)
@@ -225,10 +339,33 @@ class RobotHub:
 
     async def send_command_to_robot(self, cmd: ClientToRobotCommand) -> bool:
         if isinstance(cmd, ModeCommand):
+            prev_docking = self.docking_active
             self.brake_override = cmd.brake_override
             self.docking_active = cmd.docking_active
             if cmd.stream_enabled is not None:
                 self.stream_enabled = cmd.stream_enabled
+
+            # Park denemesi baslangic/iptal takibi
+            if not prev_docking and self.docking_active:
+                self._docking_started_at = time.monotonic()
+                self._docking_logged_success = False
+            elif prev_docking and not self.docking_active:
+                if (
+                    self.storage is not None
+                    and self._docking_started_at is not None
+                    and not self._docking_logged_success
+                ):
+                    elapsed = time.monotonic() - self._docking_started_at
+                    self.storage.log_docking_attempt(
+                        duration_s=elapsed,
+                        success=False,
+                        charge_detected=False,
+                        note="Kullanici park modunu iptal etti",
+                        session_id=self.active_session_id,
+                    )
+                self._docking_started_at = None
+                self._docking_logged_success = False
+
             await self.broadcast_json({"type": "mode_state", "mode": self.get_mode_state()})
 
         async with self._robot_lock:
@@ -254,7 +391,7 @@ class RobotHub:
             oldest_key = next(iter(self._pending_seqs))
             self._pending_seqs.pop(oldest_key, None)
 
-        self._pending_seqs[cmd.seq] = time.monotonic()
+        self._pending_seqs[cmd.seq] = (time.monotonic(), cmd.type)
         try:
             await ws.send_json(cmd.model_dump(exclude_none=True))
             return True

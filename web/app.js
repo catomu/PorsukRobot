@@ -31,6 +31,7 @@
     driveInterval: null,
     servoTimer: null,
     pendingServo: null,
+    statsInterval: null,
     config: {
       drive: { slow: 115, normal: 165, min: 80, max: 230, pulse_ms: 450, repeat_ms: 220 },
       servo: { pan_min: 45, pan_center: 90, pan_max: 135, tilt_min: 75, tilt_center: 90, tilt_max: 120 },
@@ -123,6 +124,7 @@
   function showLoginView() {
     state.authenticated = false;
     stopDrive(false);
+    stopStatsPolling();
     closeWebSocket();
     stopVideoStream();
     $("app-view").classList.add("hidden");
@@ -733,21 +735,83 @@
         return;
       }
       const blob = await res.blob();
+      const savedOnServer = res.headers.get("X-Photo-Saved") === "true";
+      const fname = res.headers.get("X-Photo-Filename") || `porsuk_${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15)}.jpg`;
       const url = URL.createObjectURL(blob);
-      const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `porsuk_${stamp}.jpg`;
+      a.download = fname;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      addLog(`Anlık fotoğraf indirildi (${Math.round(blob.size / 1024)} KB)`);
-      toast("Anlık fotoğraf kaydedildi", "ok");
+      addLog(`Anlık fotoğraf: ${fname} (${Math.round(blob.size / 1024)} KB${savedOnServer ? ", yerel arşive kaydedildi" : ""})`);
+      toast(
+        savedOnServer ? "Fotoğraf indirildi ve yerel arşive kaydedildi" : "Fotoğraf indirildi (bulut: diske yazılmadı)",
+        "ok"
+      );
+      refreshStats();
     } catch {
       toast("Fotoğraf alınırken bağlantı hatası oluştu", "danger");
     } finally {
       btn.disabled = false;
+    }
+  }
+
+  async function refreshStats() {
+    if (!state.authenticated) return;
+    try {
+      const res = await fetch("/api/stats", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const s = await res.json();
+      const lat = s.latency || {};
+      $("db-latency").textContent = lat.count
+        ? `${lat.median_ms} / ${lat.p95_ms} ms (${lat.count})`
+        : "Henüz yok";
+      $("db-events").textContent = String(s.events_count ?? 0);
+      const dock = s.docking || {};
+      $("db-docking").textContent = `${dock.success ?? 0} / ${dock.total ?? 0}`;
+      $("db-photos").textContent = String(s.photos_count ?? 0);
+    } catch {
+      // ignore
+    }
+  }
+
+  function startStatsPolling() {
+    stopStatsPolling();
+    refreshStats();
+    state.statsInterval = setInterval(refreshStats, 3000);
+  }
+
+  function stopStatsPolling() {
+    if (state.statsInterval) {
+      clearInterval(state.statsInterval);
+      state.statsInterval = null;
+    }
+  }
+
+  async function cleanupPhotos() {
+    if (!window.confirm("Yerel captures/photos/ klasöründeki tüm fotoğraflar ve veritabanı kayıtları kalıcı olarak silinsin mi?")) {
+      return;
+    }
+    try {
+      const res = await fetch("/api/archive/cleanup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ target: "photos", confirm: true }),
+      });
+      if (!res.ok) {
+        toast("Fotoğraf temizliği başarısız", "warn");
+        return;
+      }
+      const data = await res.json();
+      const n = data.result?.deleted_files_count ?? 0;
+      addLog(`Yerel fotoğraf arşivi temizlendi (${n} dosya silindi)`);
+      toast(`Yerel arşiv temizlendi (${n} dosya)`, "ok");
+      refreshStats();
+    } catch {
+      toast("Temizlik sırasında bağlantı hatası oluştu", "danger");
     }
   }
 
@@ -853,6 +917,16 @@
 
     $("btn-clear-log").addEventListener("click", () => {
       $("event-log").textContent = "";
+    });
+
+    $("btn-refresh-stats").addEventListener("click", refreshStats);
+    $("btn-cleanup-photos").addEventListener("click", cleanupPhotos);
+    $("diag-drawer").addEventListener("toggle", (ev) => {
+      if (ev.target.open) {
+        startStatsPolling();
+      } else {
+        stopStatsPolling();
+      }
     });
 
     // Klavye kontrolu (WASD / Oklar / Space)

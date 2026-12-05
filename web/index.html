@@ -308,6 +308,53 @@
               </div>
             </div>
 
+            <div class="diag-section">
+              <div class="log-head">
+                <span>SQLite Kayıtları ve CSV Dışa Aktarma</span>
+                <button type="button" id="btn-refresh-stats" class="link-btn">Yenile</button>
+              </div>
+              <div class="diag-metrics">
+                <div class="mini-metric">
+                  <span>Medyan / P95 RTT</span>
+                  <strong id="db-latency" class="num">—</strong>
+                </div>
+                <div class="mini-metric">
+                  <span>Olay Kaydı</span>
+                  <strong id="db-events" class="num">0</strong>
+                </div>
+                <div class="mini-metric">
+                  <span>Park Başarısı</span>
+                  <strong id="db-docking" class="num">0 / 0</strong>
+                </div>
+                <div class="mini-metric">
+                  <span>Yerel Fotoğraf</span>
+                  <strong id="db-photos" class="num">0</strong>
+                </div>
+              </div>
+              <div class="csv-bar">
+                <a class="btn btn-surface btn-xs" href="/api/export/gecikme_kayitlari.csv">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Gecikmeler CSV</span>
+                </a>
+                <a class="btn btn-surface btn-xs" href="/api/export/olaylar.csv">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Olaylar CSV</span>
+                </a>
+                <a class="btn btn-surface btn-xs" href="/api/export/park_detaylari.csv">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Parklar CSV</span>
+                </a>
+                <a class="btn btn-surface btn-xs" href="/api/export/oturumlar.csv">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Oturumlar CSV</span>
+                </a>
+                <button type="button" id="btn-cleanup-photos" class="btn btn-ghost btn-xs">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                  <span>Fotoğrafları Temizle</span>
+                </button>
+              </div>
+            </div>
+
             <div class="log-head">
               <span>Son Olaylar</span>
               <button type="button" id="btn-clear-log" class="link-btn">Temizle</button>

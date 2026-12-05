@@ -47,6 +47,8 @@ class Settings:
     # Yerel veritabani ve fotograf arsivi (.gitignore icinde)
     database_path: str = "data/porsukrobot.db"
     photo_dir: str = "captures/photos"
+    save_photos_to_disk: bool = True  # Mod 2 bulutta gizlilik icin False yapilir
+    deployment_env: str = "yerel"     # "yerel" (Mod 1) veya "uzak" (Mod 2)
 
     # Kalp atisi ve zaman asimi sabitleri
     heartbeat_interval_ms: int = 300
@@ -123,6 +125,8 @@ def get_settings() -> Settings:
         robot_auth_token=os.getenv("ROBOT_AUTH_TOKEN", "CHANGE_ME_ROBOT_TOKEN"),
         database_path=os.getenv("DATABASE_PATH", "data/porsukrobot.db"),
         photo_dir=os.getenv("PHOTO_DIR", "captures/photos"),
+        save_photos_to_disk=os.getenv("SAVE_PHOTOS_TO_DISK", "true").strip().lower() not in ("0", "false", "no"),
+        deployment_env=os.getenv("DEPLOYMENT_ENV", "yerel").strip() or "yerel",
         heartbeat_interval_ms=_env_int("HEARTBEAT_INTERVAL_MS", 300),
         drive_speed_slow=_env_int("DRIVE_SPEED_SLOW", 115),
         drive_speed_normal=_env_int("DRIVE_SPEED_NORMAL", 165),

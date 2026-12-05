@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 import pytest
@@ -10,20 +12,22 @@ from server.app import create_app
 from server.config import Settings
 
 
-def _make_test_app() -> tuple[TestClient, Settings]:
+def _make_test_app(tmp_path: Path) -> tuple[TestClient, Settings]:
     cfg = Settings(
         admin_username="cagri",
         admin_password="test-password",
         session_secret="test-session-secret-key",
         robot_auth_token="test-secret-token",
         heartbeat_interval_ms=200,
+        database_path=str(tmp_path / "test_step1.db"),
+        photo_dir=str(tmp_path / "photos"),
     )
     app = create_app(cfg)
     return TestClient(app), cfg
 
 
-def test_health_initial_state() -> None:
-    client, _ = _make_test_app()
+def test_health_initial_state(tmp_path: Path) -> None:
+    client, _ = _make_test_app(tmp_path)
     with client:
         resp = client.get("/health")
         assert resp.status_code == 200
@@ -33,8 +37,8 @@ def test_health_initial_state() -> None:
         assert data["clients_count"] == 0
 
 
-def test_robot_rejects_invalid_token() -> None:
-    client, _ = _make_test_app()
+def test_robot_rejects_invalid_token(tmp_path: Path) -> None:
+    client, _ = _make_test_app(tmp_path)
     with client:
         with pytest.raises(WebSocketDisconnect) as exc_info:
             with client.websocket_connect("/ws/robot?token=wrong-token"):
@@ -42,8 +46,8 @@ def test_robot_rejects_invalid_token() -> None:
         assert exc_info.value.code == 4401
 
 
-def test_robot_frame_telemetry_and_command_ack_rtt() -> None:
-    client, cfg = _make_test_app()
+def test_robot_frame_telemetry_and_command_ack_rtt(tmp_path: Path) -> None:
+    client, cfg = _make_test_app(tmp_path)
     with client:
         login_resp = client.post(
             "/api/login",

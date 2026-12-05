@@ -397,7 +397,6 @@ class InProcessSimulator:
         self._task = None
         self._adapter = None
         self._state = None
-        self._hub.simulator_active = False
 
         if task is not None and not task.done():
             task.cancel()
@@ -407,8 +406,12 @@ class InProcessSimulator:
                 pass
 
         if detach_from_hub and adapter is not None:
+            # detach_robot icinde '(simulator)' etiketi dogru yazilsin diye once detach et
             await self._hub.detach_robot(adapter)  # type: ignore[arg-type]
+            self._hub.simulator_active = False
+            await self._hub.broadcast_json({"type": "simulator_state", "simulator_active": False})
         else:
+            self._hub.simulator_active = False
             await self._hub.broadcast_json({"type": "simulator_state", "simulator_active": False})
 
     async def handle_command(self, payload: dict[str, Any]) -> None:

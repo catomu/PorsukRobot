@@ -812,6 +812,22 @@ input {
   margin-bottom: 6px;
 }
 
+.diag-section {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.csv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.csv-bar a.btn {
+  text-decoration: none;
+}
+
 .link-btn {
   border: 0;
   background: transparent;

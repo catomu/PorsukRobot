@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import struct
 import time
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -14,20 +15,22 @@ from server.config import Settings
 from tests.mock_robot import MockRobotState
 
 
-def _make_client() -> tuple[TestClient, Settings]:
+def _make_client(tmp_path: Path) -> tuple[TestClient, Settings]:
     cfg = Settings(
         admin_username="cagri",
         admin_password="cagri",
         session_secret="unit-test-secret-0123456789",
         robot_auth_token="robot-token-xyz",
         heartbeat_interval_ms=250,
+        database_path=str(tmp_path / "test_step2.db"),
+        photo_dir=str(tmp_path / "photos"),
     )
     return TestClient(create_app(cfg)), cfg
 
 
-def test_unauthenticated_access_blocked() -> None:
+def test_unauthenticated_access_blocked(tmp_path: Path) -> None:
     """Parolasiz hicbir video, fotograf veya kontrol WebSocket'i acilmamalidir."""
-    client, _ = _make_client()
+    client, _ = _make_client(tmp_path)
     with client:
         assert client.get("/api/me").status_code == 401
         assert client.get("/stream").status_code == 401
@@ -39,8 +42,8 @@ def test_unauthenticated_access_blocked() -> None:
         assert exc_info.value.code == 4401
 
 
-def test_static_web_ui_and_pwa_manifest() -> None:
-    client, _ = _make_client()
+def test_static_web_ui_and_pwa_manifest(tmp_path: Path) -> None:
+    client, _ = _make_client(tmp_path)
     with client:
         index_resp = client.get("/")
         assert index_resp.status_code == 200
@@ -57,8 +60,8 @@ def test_static_web_ui_and_pwa_manifest() -> None:
         assert client.get("/static/icon.svg").status_code == 200
 
 
-def test_login_logout_and_tampered_cookie() -> None:
-    client, cfg = _make_client()
+def test_login_logout_and_tampered_cookie(tmp_path: Path) -> None:
+    client, cfg = _make_client(tmp_path)
     with client:
         bad = client.post("/api/login", json={"username": "cagri", "password": "wrong"})
         assert bad.status_code == 401
@@ -89,8 +92,8 @@ def test_login_logout_and_tampered_cookie() -> None:
         assert client.get("/api/me").status_code == 401
 
 
-def test_snapshot_and_docking_mode_auto_centers_servos() -> None:
-    client, cfg = _make_client()
+def test_snapshot_and_docking_mode_auto_centers_servos(tmp_path: Path) -> None:
+    client, cfg = _make_client(tmp_path)
     with client:
         assert client.post("/api/login", json={"username": "cagri", "password": "cagri"}).status_code == 200
 
@@ -205,9 +208,9 @@ def test_mock_robot_jpeg_and_safety_physics() -> None:
     assert sim.left_pwm == 0 and sim.right_pwm == 0
 
 
-def test_inprocess_simulator_toggle_and_real_robot_protection() -> None:
+def test_inprocess_simulator_toggle_and_real_robot_protection(tmp_path: Path) -> None:
     """Ust bardaki Simulator butonu tek tikla acilip kapanir ve gercek robotu ezmez."""
-    client, cfg = _make_client()
+    client, cfg = _make_client(tmp_path)
     with client:
         # Giris yapmadan simulator acilamaz
         assert client.post("/api/simulator/toggle", json={}).status_code == 401
