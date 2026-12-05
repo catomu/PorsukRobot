@@ -12,6 +12,9 @@ from server.config import Settings
 
 def _make_test_app() -> tuple[TestClient, Settings]:
     cfg = Settings(
+        admin_username="cagri",
+        admin_password="test-password",
+        session_secret="test-session-secret-key",
         robot_auth_token="test-secret-token",
         heartbeat_interval_ms=200,
     )
@@ -42,6 +45,12 @@ def test_robot_rejects_invalid_token() -> None:
 def test_robot_frame_telemetry_and_command_ack_rtt() -> None:
     client, cfg = _make_test_app()
     with client:
+        login_resp = client.post(
+            "/api/login",
+            json={"username": cfg.admin_username, "password": cfg.admin_password},
+        )
+        assert login_resp.status_code == 200
+
         with client.websocket_connect(f"/ws/robot?token={cfg.robot_auth_token}") as robot_ws:
             # Sunucudan en az bir heartbeat geldigini dogrula
             hb = robot_ws.receive_json()

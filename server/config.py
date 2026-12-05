@@ -1,40 +1,132 @@
-"""Ortam degiskenleri ve merkezi sunucu yapilandirmasi (.env dosyasindan okunur)."""
+"""Ortam degiskenleri ve merkezi sunucu/arayuz yapilandirmasi (.env dosyasindan okunur)."""
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+WEB_DIR = PROJECT_ROOT / "web"
 load_dotenv(PROJECT_ROOT / ".env")
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return int(raw)
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return float(raw)
 
 
 @dataclass(frozen=True)
 class Settings:
-    server_host: str = os.getenv("SERVER_HOST", "0.0.0.0")
-    server_port: int = int(os.getenv("SERVER_PORT", "8000"))
-    admin_username: str = os.getenv("ADMIN_USERNAME", "admin")
-    admin_password: str = os.getenv("ADMIN_PASSWORD", "CHANGE_ME_STRONG_PASSWORD")
-    session_secret: str = os.getenv("SESSION_SECRET", "CHANGE_ME_LONG_RANDOM_HEX_SECRET")
-    robot_auth_token: str = os.getenv("ROBOT_AUTH_TOKEN", "CHANGE_ME_ROBOT_TOKEN")
-    database_path: str = os.getenv("DATABASE_PATH", "data/porsukrobot.db")
-    photo_dir: str = os.getenv("PHOTO_DIR", "captures/photos")
-    heartbeat_interval_ms: int = int(os.getenv("HEARTBEAT_INTERVAL_MS", "300"))
+    # Sunucu ag ayarlari
+    server_host: str = "0.0.0.0"
+    server_port: int = 8000
+
+    # Web arayuzu kimlik dogrulama (.env)
+    admin_username: str = "admin"
+    admin_password: str = "CHANGE_ME_STRONG_PASSWORD"
+    session_secret: str = "CHANGE_ME_LONG_RANDOM_HEX_SECRET"
+    session_cookie_name: str = "porsuk_session"
+    session_ttl_seconds: int = 43200  # 12 saat
+
+    # Robot WebSocket kimlik dogrulama
+    robot_auth_token: str = "CHANGE_ME_ROBOT_TOKEN"
+
+    # Yerel veritabani ve fotograf arsivi (.gitignore icinde)
+    database_path: str = "data/porsukrobot.db"
+    photo_dir: str = "captures/photos"
+
+    # Kalp atisi ve zaman asimi sabitleri
+    heartbeat_interval_ms: int = 300
+    fps_stale_timeout_s: float = 2.5
+
+    # Merkezi surus ve kalibrasyon sabitleri (donanim bitince tek yerden ayarlanir)
+    drive_speed_slow: int = 115
+    drive_speed_normal: int = 165
+    drive_speed_min: int = 80
+    drive_speed_max: int = 230
+    drive_pulse_ms: int = 450
+    drive_repeat_ms: int = 220
+
+    # Pan-Tilt aci sinirlari (include/pins.h ile birebir eslesir)
+    pan_min_deg: int = 45
+    pan_center_deg: int = 90
+    pan_max_deg: int = 135
+    tilt_min_deg: int = 75
+    tilt_center_deg: int = 90
+    tilt_max_deg: int = 120
+
+    # Ultrasonik engel esikleri (cm)
+    obstacle_warn_cm: float = 20.0
+    obstacle_brake_cm: float = 8.0
+    sensor_max_display_cm: float = 100.0
+
+    # 2S Li-Ion 18650 pil voltaj esikleri (V)
+    battery_min_v: float = 6.6
+    battery_warn_v: float = 7.1
+    battery_max_v: float = 8.4
+
+    def to_ui_config(self) -> dict[str, Any]:
+        """Tarayici arayuzune guvenle gonderilebilecek (gizli olmayan) sabitler."""
+        return {
+            "drive": {
+                "slow": self.drive_speed_slow,
+                "normal": self.drive_speed_normal,
+                "min": self.drive_speed_min,
+                "max": self.drive_speed_max,
+                "pulse_ms": self.drive_pulse_ms,
+                "repeat_ms": self.drive_repeat_ms,
+            },
+            "servo": {
+                "pan_min": self.pan_min_deg,
+                "pan_center": self.pan_center_deg,
+                "pan_max": self.pan_max_deg,
+                "tilt_min": self.tilt_min_deg,
+                "tilt_center": self.tilt_center_deg,
+                "tilt_max": self.tilt_max_deg,
+            },
+            "sensors": {
+                "warn_cm": self.obstacle_warn_cm,
+                "brake_cm": self.obstacle_brake_cm,
+                "max_display_cm": self.sensor_max_display_cm,
+            },
+            "battery": {
+                "min_v": self.battery_min_v,
+                "warn_v": self.battery_warn_v,
+                "max_v": self.battery_max_v,
+            },
+            "heartbeat_interval_ms": self.heartbeat_interval_ms,
+        }
 
 
 def get_settings() -> Settings:
     """Guncel ortam degiskenlerinden yapilandirma nesnesi dondurur."""
     return Settings(
         server_host=os.getenv("SERVER_HOST", "0.0.0.0"),
-        server_port=int(os.getenv("SERVER_PORT", "8000")),
+        server_port=_env_int("SERVER_PORT", 8000),
         admin_username=os.getenv("ADMIN_USERNAME", "admin"),
         admin_password=os.getenv("ADMIN_PASSWORD", "CHANGE_ME_STRONG_PASSWORD"),
         session_secret=os.getenv("SESSION_SECRET", "CHANGE_ME_LONG_RANDOM_HEX_SECRET"),
+        session_ttl_seconds=_env_int("SESSION_TTL_SECONDS", 43200),
         robot_auth_token=os.getenv("ROBOT_AUTH_TOKEN", "CHANGE_ME_ROBOT_TOKEN"),
         database_path=os.getenv("DATABASE_PATH", "data/porsukrobot.db"),
         photo_dir=os.getenv("PHOTO_DIR", "captures/photos"),
-        heartbeat_interval_ms=int(os.getenv("HEARTBEAT_INTERVAL_MS", "300")),
+        heartbeat_interval_ms=_env_int("HEARTBEAT_INTERVAL_MS", 300),
+        drive_speed_slow=_env_int("DRIVE_SPEED_SLOW", 115),
+        drive_speed_normal=_env_int("DRIVE_SPEED_NORMAL", 165),
+        drive_pulse_ms=_env_int("DRIVE_PULSE_MS", 450),
+        obstacle_warn_cm=_env_float("OBSTACLE_WARN_CM", 20.0),
+        obstacle_brake_cm=_env_float("OBSTACLE_BRAKE_CM", 8.0),
     )

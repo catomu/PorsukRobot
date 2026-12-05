@@ -1,105 +1,48 @@
-"""PorsukRobot (ROB-24) FastAPI + WebSocket aktarma sunucusu (Yazilim Adim 1)."""
+"""PorsukRobot (ROB-24) FastAPI + WebSocket aktarma sunucusu ve parola korumali Web UI."""
 
 from __future__ import annotations
 
 import asyncio
+import datetime
 import hmac
+import json
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
-from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import ValidationError
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ValidationError
 
-from server.config import Settings, get_settings
+from server.auth import SessionManager
+from server.config import Settings, WEB_DIR, get_settings
 from server.hub import RobotHub
 from server.protocol import parse_client_command
+from server.simulator import InProcessSimulator
 
-DIAGNOSTIC_HTML = """<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>PorsukRobot — Adim 1 Sunucu Tanilama</title>
-  <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f1f5f9; margin: 0; padding: 18px; }
-    .wrap { max-width: 640px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 18px; }
-    h1 { margin: 0 0 10px; font-size: 1.15rem; color: #38bdf8; }
-    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
-    .on { background: #065f46; color: #6ee7b7; }
-    .off { background: #7f1d1d; color: #fca5a5; }
-    img { width: 100%; max-width: 480px; display: block; margin: 12px auto; aspect-ratio: 4/3; background: #020617; border-radius: 8px; border: 1px solid #334155; object-fit: contain; }
-    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; font-size: 0.88rem; }
-    .box { background: #0f172a; padding: 8px 10px; border-radius: 8px; }
-    .lbl { color: #94a3b8; font-size: 0.75rem; display: block; }
-    .btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
-    button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-weight: 600; }
-    button.stop { background: #dc2626; }
-    pre { background: #020617; color: #cbd5e1; padding: 10px; border-radius: 8px; font-size: 0.78rem; max-height: 140px; overflow: auto; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <h1>PorsukRobot — Adim 1 FastAPI + WebSocket Relay <span id="badge" class="badge off">ROBOT BAGLI DEGIL</span></h1>
-    <img id="video" src="/stream" alt="Canli MJPEG akisi">
-    <div class="grid">
-      <div class="box"><span class="lbl">Sunucu FPS</span><span id="fps">0.0</span></div>
-      <div class="box"><span class="lbl">Son Komut RTT (ACK)</span><span id="rtt">-</span></div>
-      <div class="box"><span class="lbl">Pan / Tilt Aci</span><span id="angles">90° / 90°</span></div>
-      <div class="box"><span class="lbl">RSSI / Bos PSRAM</span><span id="hw">-</span></div>
-    </div>
-    <div class="btns">
-      <button onclick="sendDrive(120, 120)">Test Ileri</button>
-      <button onclick="sendDrive(-120, 120)">Test Sol</button>
-      <button class="stop" onclick="sendDrive(0, 0)">DUR</button>
-      <button onclick="sendServo(60, 105)">Servo Test (60/105)</button>
-      <button onclick="sendServo(90, 90)">Servo Merkez (90/90)</button>
-    </div>
-    <pre id="log">WebSocket baglaniyor...</pre>
-  </div>
-  <script>
-    let seq = 1;
-    const logEl = document.getElementById('log');
-    function log(msg) { logEl.textContent = msg + "\\n" + logEl.textContent.slice(0, 1500); }
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws/client`);
-    ws.onopen = () => log('[WS] Sunucuya baglandi');
-    ws.onmessage = (ev) => {
-      const d = JSON.parse(ev.data);
-      if (d.type === 'status') {
-        const b = document.getElementById('badge');
-        b.textContent = d.robot_connected ? 'ROBOT BAGLI' : 'ROBOT BAGLI DEGIL';
-        b.className = 'badge ' + (d.robot_connected ? 'on' : 'off');
-      } else if (d.type === 'telemetry') {
-        document.getElementById('fps').textContent = `${(d.server_fps ?? d.fps ?? 0).toFixed(1)} FPS`;
-        document.getElementById('angles').textContent = `${d.pan_angle}° / ${d.tilt_angle}°`;
-        document.getElementById('hw').textContent = `${d.rssi ?? '-'} dBm / ${d.free_psram_kb ?? '-'} KB`;
-      } else if (d.type === 'ack') {
-        document.getElementById('rtt').textContent = d.rtt_ms != null ? `${d.rtt_ms} ms (seq=${d.seq})` : `seq=${d.seq}`;
-        log(`[ACK] seq=${d.seq} ok=${d.ok} rtt=${d.rtt_ms}ms ${d.note ?? ''}`);
-      } else if (d.type === 'error') {
-        log(`[HATA] ${d.detail}`);
-      }
-    };
-    function sendDrive(left, right) {
-      const msg = { type: 'drive', seq: seq++, left, right, duration_ms: 400 };
-      ws.send(JSON.stringify(msg));
-      log(`[TX] ${JSON.stringify(msg)}`);
-    }
-    function sendServo(pan, tilt) {
-      const msg = { type: 'servo', seq: seq++, pan, tilt };
-      ws.send(JSON.stringify(msg));
-      log(`[TX] ${JSON.stringify(msg)}`);
-    }
-  </script>
-</body>
-</html>
-"""
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class SimulatorToggleRequest(BaseModel):
+    enabled: bool | None = None
+
+
+def _is_https_request(request: Request) -> bool:
+    forwarded = request.headers.get("x-forwarded-proto", "").lower()
+    return request.url.scheme == "https" or forwarded == "https"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
-    hub = RobotHub(heartbeat_interval_ms=cfg.heartbeat_interval_ms)
+    hub = RobotHub(
+        heartbeat_interval_ms=cfg.heartbeat_interval_ms,
+        fps_stale_timeout_s=cfg.fps_stale_timeout_s,
+    )
+    sessions = SessionManager(cfg)
+    simulator = InProcessSimulator(hub, fps=15.0)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
@@ -108,23 +51,110 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await simulator.stop()
             stop_event.set()
             await hb_task
 
-    app = FastAPI(title="PorsukRobot Relay Server", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="PorsukRobot Control Server", version="0.2.0", lifespan=lifespan)
     app.state.settings = cfg
     app.state.hub = hub
+    app.state.sessions = sessions
+    app.state.simulator = simulator
 
-    @app.get("/", response_class=HTMLResponse)
-    async def index() -> HTMLResponse:
-        return HTMLResponse(DIAGNOSTIC_HTML)
+    if WEB_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+    def require_user(request: Request) -> str:
+        token = request.cookies.get(sessions.cookie_name)
+        username = sessions.verify_token(token)
+        if not username:
+            raise HTTPException(status_code=401, detail="Oturum acilmamis veya suresi dolmus")
+        return username
+
+    # --- Web UI ve PWA Dosyalari ---
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(
+            WEB_DIR / "index.html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/manifest.json", include_in_schema=False)
+    async def pwa_manifest() -> FileResponse:
+        return FileResponse(
+            WEB_DIR / "manifest.json",
+            media_type="application/manifest+json",
+        )
+
+    # --- Kimlik Dogrulama API ---
+
+    @app.post("/api/login")
+    async def api_login(body: LoginRequest, request: Request, response: Response) -> dict:
+        if not sessions.verify_credentials(body.username.strip(), body.password):
+            raise HTTPException(status_code=401, detail="Kullanici adi veya parola hatali")
+        token = sessions.create_token(body.username.strip())
+        response.set_cookie(
+            key=sessions.cookie_name,
+            value=token,
+            max_age=sessions.ttl_seconds,
+            httponly=True,
+            samesite="lax",
+            secure=_is_https_request(request),
+            path="/",
+        )
+        return {
+            "ok": True,
+            "username": body.username.strip(),
+            "config": cfg.to_ui_config(),
+        }
+
+    @app.post("/api/logout")
+    async def api_logout(response: Response) -> dict:
+        response.delete_cookie(key=sessions.cookie_name, path="/")
+        return {"ok": True}
+
+    @app.get("/api/me")
+    async def api_me(username: str = Depends(require_user)) -> dict:
+        return {
+            "authenticated": True,
+            "username": username,
+            "config": cfg.to_ui_config(),
+            "mode": hub.get_mode_state(),
+            "robot_connected": hub.robot_connected,
+            "simulator_active": simulator.active,
+        }
+
+    @app.post("/api/simulator/toggle")
+    async def api_simulator_toggle(
+        body: SimulatorToggleRequest | None = None,
+        _user: str = Depends(require_user),
+    ) -> dict:
+        want_on = (not simulator.active) if (body is None or body.enabled is None) else body.enabled
+        if want_on:
+            try:
+                await simulator.start()
+            except RuntimeError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+        else:
+            await simulator.stop()
+        return {
+            "ok": True,
+            "simulator_active": simulator.active,
+            "robot_connected": hub.robot_connected,
+            "mode": hub.get_mode_state(),
+        }
+
+    # --- Saglik Kontrolu ---
 
     @app.get("/health", response_class=JSONResponse)
     async def health() -> JSONResponse:
         return JSONResponse(hub.get_health())
 
+    # --- Parola Korumali Canli Video ve Anlik Fotograf ---
+
     @app.get("/stream")
-    async def mjpeg_stream() -> StreamingResponse:
+    async def mjpeg_stream(_user: str = Depends(require_user)) -> StreamingResponse:
         async def frame_generator() -> AsyncGenerator[bytes, None]:
             last_seq = -1
             while True:
@@ -144,6 +174,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             media_type="multipart/x-mixed-replace; boundary=porsukframe",
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.get("/api/snapshot")
+    async def api_snapshot(
+        download: bool = Query(default=False),
+        _user: str = Depends(require_user),
+    ) -> Response:
+        frame = hub.latest_frame
+        if frame is None:
+            raise HTTPException(status_code=503, detail="Henuz kamera karesi alinamadi")
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        headers = {"Cache-Control": "no-store"}
+        if download:
+            headers["Content-Disposition"] = f'attachment; filename="porsuk_{stamp}.jpg"'
+        return Response(content=frame, media_type="image/jpeg", headers=headers)
+
+    # --- Robot WebSocket (Token Korumali) ---
 
     @app.websocket("/ws/robot")
     async def robot_ws_endpoint(
@@ -165,8 +211,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if message.get("bytes") is not None:
                     hub.update_frame(message["bytes"])
                 elif message.get("text") is not None:
-                    import json
-
                     try:
                         payload = json.loads(message["text"])
                         if isinstance(payload, dict):
@@ -178,8 +222,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await hub.detach_robot(ws)
 
+    # --- Istemci WebSocket (Oturum Cerezi Korumali) ---
+
     @app.websocket("/ws/client")
     async def client_ws_endpoint(ws: WebSocket) -> None:
+        token = ws.cookies.get(sessions.cookie_name)
+        username = sessions.verify_token(token)
+        if not username:
+            await ws.close(code=4401, reason="Yetkisiz istemci oturumu")
+            return
+
         await ws.accept()
         await hub.add_client(ws)
         try:

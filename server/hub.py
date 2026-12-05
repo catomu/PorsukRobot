@@ -14,6 +14,10 @@ from server.protocol import (
     ClientToRobotCommand,
     DriveCommand,
     HeartbeatMessage,
+    ModeCommand,
+    PAN_CENTER_DEG,
+    ServoCommand,
+    TILT_CENTER_DEG,
     TelemetryMessage,
 )
 
@@ -21,8 +25,13 @@ from server.protocol import (
 class RobotHub:
     """Tek bir robot baglantisini ve birden fazla istemciyi yoneten durum merkezi."""
 
-    def __init__(self, heartbeat_interval_ms: int = 300) -> None:
+    def __init__(
+        self,
+        heartbeat_interval_ms: int = 300,
+        fps_stale_timeout_s: float = 2.5,
+    ) -> None:
         self.heartbeat_interval_ms = heartbeat_interval_ms
+        self.fps_stale_timeout_s = fps_stale_timeout_s
         self._robot_ws: WebSocket | None = None
         self._robot_lock = asyncio.Lock()
         self._clients: set[WebSocket] = set()
@@ -33,9 +42,14 @@ class RobotHub:
         self._frame_event = asyncio.Event()
         self._frame_timestamps: deque[float] = deque(maxlen=40)
 
-        # Telemetri ve komut gecikmesi (RTT) takibi
+        # Telemetri, mod durumu ve komut gecikmesi (RTT) takibi
         self.last_telemetry: dict[str, Any] | None = None
         self.last_ack_rtt_ms: float | None = None
+        self.brake_override: bool = False
+        self.docking_active: bool = False
+        self.stream_enabled: bool = True
+        self.simulator_active: bool = False
+
         self._pending_seqs: dict[int, float] = {}
         self._started_at: float = time.monotonic()
         self._robot_connected_at: float | None = None
@@ -53,6 +67,9 @@ class RobotHub:
     def current_fps(self) -> float:
         if len(self._frame_timestamps) < 2:
             return 0.0
+        now = time.monotonic()
+        if (now - self._frame_timestamps[-1]) > self.fps_stale_timeout_s:
+            return 0.0
         elapsed = self._frame_timestamps[-1] - self._frame_timestamps[0]
         if elapsed <= 0.0:
             return 0.0
@@ -66,16 +83,23 @@ class RobotHub:
     def frame_seq(self) -> int:
         return self._frame_seq
 
+    def get_mode_state(self) -> dict[str, bool]:
+        return {
+            "brake_override": self.brake_override,
+            "docking_active": self.docking_active,
+            "stream_enabled": self.stream_enabled,
+        }
+
     def get_health(self) -> dict[str, Any]:
         return {
             "status": "ok",
             "robot_connected": self.robot_connected,
+            "simulator_active": self.simulator_active,
             "clients_count": self.clients_count,
             "fps": self.current_fps,
             "frame_seq": self._frame_seq,
             "last_frame_bytes": len(self._latest_frame) if self._latest_frame else 0,
             "last_ack_rtt_ms": self.last_ack_rtt_ms,
-            "last_telemetry": self.last_telemetry,
             "uptime_s": round(time.monotonic() - self._started_at, 1),
         }
 
@@ -92,7 +116,14 @@ class RobotHub:
                 await old.close(code=1000, reason="Yeni robot baglantisi geldi")
             except Exception:
                 pass
-        await self.broadcast_json({"type": "status", "robot_connected": True})
+        await self.broadcast_json(
+            {
+                "type": "status",
+                "robot_connected": True,
+                "simulator_active": self.simulator_active,
+                "mode": self.get_mode_state(),
+            }
+        )
 
     async def detach_robot(self, ws: WebSocket) -> None:
         changed = False
@@ -101,9 +132,18 @@ class RobotHub:
                 self._robot_ws = None
                 self._robot_connected_at = None
                 self._pending_seqs.clear()
+                self.docking_active = False
+                self._frame_timestamps.clear()
                 changed = True
         if changed:
-            await self.broadcast_json({"type": "status", "robot_connected": False})
+            await self.broadcast_json(
+                {
+                    "type": "status",
+                    "robot_connected": False,
+                    "simulator_active": self.simulator_active,
+                    "mode": self.get_mode_state(),
+                }
+            )
 
     # --- Istemci Baglanti Yonetimi ---
 
@@ -113,9 +153,11 @@ class RobotHub:
             {
                 "type": "status",
                 "robot_connected": self.robot_connected,
+                "simulator_active": self.simulator_active,
                 "fps": self.current_fps,
                 "last_ack_rtt_ms": self.last_ack_rtt_ms,
                 "last_telemetry": self.last_telemetry,
+                "mode": self.get_mode_state(),
             }
         )
 
@@ -182,10 +224,30 @@ class RobotHub:
     # --- Komut ve Kalp Atisi Gonderimi ---
 
     async def send_command_to_robot(self, cmd: ClientToRobotCommand) -> bool:
+        if isinstance(cmd, ModeCommand):
+            self.brake_override = cmd.brake_override
+            self.docking_active = cmd.docking_active
+            if cmd.stream_enabled is not None:
+                self.stream_enabled = cmd.stream_enabled
+            await self.broadcast_json({"type": "mode_state", "mode": self.get_mode_state()})
+
         async with self._robot_lock:
             ws = self._robot_ws
         if ws is None:
             return False
+
+        # Park modu baslarken kamerayi 90/90 merkeze kilitle
+        if isinstance(cmd, ModeCommand) and cmd.docking_active:
+            self._auto_seq += 1
+            center_cmd = ServoCommand(
+                seq=self._auto_seq,
+                pan=PAN_CENTER_DEG,
+                tilt=TILT_CENTER_DEG,
+            )
+            try:
+                await ws.send_json(center_cmd.model_dump())
+            except Exception:
+                pass
 
         # Bekleyen seq sayisini sinirla (bellek sizintisi onleme)
         if len(self._pending_seqs) > 256:
@@ -194,7 +256,7 @@ class RobotHub:
 
         self._pending_seqs[cmd.seq] = time.monotonic()
         try:
-            await ws.send_json(cmd.model_dump())
+            await ws.send_json(cmd.model_dump(exclude_none=True))
             return True
         except Exception:
             self._pending_seqs.pop(cmd.seq, None)

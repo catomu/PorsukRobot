@@ -14,7 +14,7 @@ Bu dosya projenin tüm yazılım adımlarını, donanım bağımlılıklarını 
 
 > Bu 4 adım, projenin yazılım omurgasının yaklaşık **%65–70'ini** oluşturur ve tornavida/lehim gerekmeden tamamlanabilir.
 
-### [ ] Yazılım Adım 1 — FastAPI + WebSocket Sunucusu ve ESP32 Canlı Bağlantı
+### [x] Yazılım Adım 1 — FastAPI + WebSocket Sunucusu ve ESP32 Canlı Bağlantı
 - **Kapsam:** `server/` + `src/main.cpp` + proje içi `.venv` ve yerel `.env` (`.gitignore` içinde).
 - **Yapılacaklar:**
   - Python FastAPI + Uvicorn + WebSocket aktarma sunucusu (`/ws/robot` ve `/ws/client`).
@@ -22,10 +22,10 @@ Bu dosya projenin tüm yazılım adımlarını, donanım bağımlılıklarını 
   - Video akışının **15–20 FPS** aralığında dengelenmesi (TCP tıkanması/takılma engelleme).
   - Mesaj sözleşmesinin temeli: `drive`, `servo`, `mode`, `heartbeat`, `ack (seq)` ve test telemetrisi.
   - Motor/servo henüz bağlı olmadığından gelen komutların Serial'e loglanması ve **1 sn heartbeat fail-safe** tetikleme doğrulaması.
-- **Doğrulama:** ESP32-S3 sunucuya otomatik bağlanır, canlı kareler sunucudan geçer, `seq/ACK` gecikmesi (ms) ve 1 sn fail-safe logu doğrulanır.
+- **Doğrulama:** ESP32-S3 sunucuya otomatik bağlanır, canlı kareler sunucudan geçer, `seq/ACK` gecikmesi (ms) ve 1 sn fail-safe logu doğrulanır. *(Donanımda doğrulandı: `17.2–18.1 FPS`, `15–47 ms` RTT.)*
 
-### [ ] Yazılım Adım 2 — Parola Korumalı, Mobil + PC Uyumlu Web Arayüzü
-- **Kapsam:** `web/` (HTML/CSS/JS) + `server/` kimlik doğrulama.
+### [x] Yazılım Adım 2 — Parola Korumalı, Mobil + PC Uyumlu Web Arayüzü
+- **Kapsam:** `web/` (HTML/CSS/JS + PWA + vektörel SVG ikonlar) + `server/` kimlik doğrulama & dahili simülatör + `tests/mock_robot.py`.
 - **Yapılacaklar:**
   - `.env` tabanlı parola korumalı giriş ekranı (parolasız erişim kapalı).
   - Hem bilgisayar (klavye/fare) hem telefon ekranına uyumlu (responsive + dokunmatik) kontrol paneli.

@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>PorsukRobot — Kontrol Paneli</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- =========================================================
+       EKRAN 1: PAROLA KORUMALI GIRIS EKRANI
+       ========================================================= -->
+  <section id="login-view" class="login-shell">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none">
+            <rect x="8" y="16" width="48" height="28" rx="10" stroke="currentColor" stroke-width="3.5"/>
+            <circle cx="32" cy="30" r="8" stroke="currentColor" stroke-width="3.2"/>
+            <circle cx="32" cy="30" r="3" fill="var(--accent-ok)"/>
+            <path d="M32 7v9M18 52h28" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="19" cy="52" r="4" fill="currentColor"/>
+            <circle cx="45" cy="52" r="4" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1>PorsukRobot</h1>
+          <p class="subtitle">ROB-24 Gözetim ve Kontrol Paneli</p>
+        </div>
+      </div>
+
+      <div class="mode-strip" id="login-mode-strip">
+        <span class="mode-icon" id="login-mode-icon" aria-hidden="true"></span>
+        <span id="login-mode-text">Mod 1 · Yerel Ağ</span>
+      </div>
+
+      <form id="login-form" class="login-form" autocomplete="on">
+        <label class="field">
+          <span>Kullanıcı Adı</span>
+          <div class="input-wrap">
+            <svg class="field-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+            <input id="login-username" name="username" type="text" required autocomplete="username" placeholder="Kullanıcı adı">
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Parola</span>
+          <div class="input-wrap">
+            <svg class="field-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <input id="login-password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••">
+            <button type="button" id="toggle-pass-btn" class="icon-inline-btn" aria-label="Parolayı göster veya gizle">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </label>
+
+        <div id="login-error" class="form-error hidden" role="alert"></div>
+
+        <button type="submit" id="login-submit" class="btn btn-primary btn-full">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+            <polyline points="10 17 15 12 10 7"/>
+            <line x1="15" y1="12" x2="3" y2="12"/>
+          </svg>
+          <span>Panele Giriş Yap</span>
+        </button>
+      </form>
+
+      <div class="login-footnote">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+          <line x1="12" y1="20" x2="12.01" y2="20"/>
+        </svg>
+        <span>Acil Direkt Mod (Mod 0): Robot SoftAP ağına bağlanıp <code>192.168.4.1</code> açın.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       EKRAN 2: ANA KONTROL PANELI
+       ========================================================= -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-brand">
+          <svg class="topbar-logo" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect x="8" y="16" width="48" height="28" rx="10" stroke="currentColor" stroke-width="4"/>
+            <circle cx="32" cy="30" r="8" stroke="currentColor" stroke-width="3.5"/>
+            <circle cx="32" cy="30" r="3" fill="var(--accent-ok)"/>
+            <path d="M32 7v9" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>
+          <span class="brand-name">PorsukRobot</span>
+        </div>
+
+        <span id="conn-mode-pill" class="pill pill-mode">
+          <span id="conn-mode-icon" class="pill-ico" aria-hidden="true"></span>
+          <span id="conn-mode-label">Mod 1 · Yerel Ağ</span>
+        </span>
+
+        <span id="robot-status-pill" class="pill pill-status is-waiting">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="robot-status-text">Robot Bekleniyor</span>
+        </span>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="btn-simulator" class="btn btn-sim btn-sm" title="Donanım yokken tek tıkla sanal test robotunu aç veya kapat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2"/>
+            <rect x="9" y="9" width="6" height="6"/>
+            <line x1="9" y1="1" x2="9" y2="4"/>
+            <line x1="15" y1="1" x2="15" y2="4"/>
+            <line x1="9" y1="20" x2="9" y2="23"/>
+            <line x1="15" y1="20" x2="15" y2="23"/>
+            <line x1="20" y1="9" x2="23" y2="9"/>
+            <line x1="20" y1="14" x2="23" y2="14"/>
+            <line x1="1" y1="9" x2="4" y2="9"/>
+            <line x1="1" y1="14" x2="4" y2="14"/>
+          </svg>
+          <span id="btn-sim-label">Simülatör</span>
+        </button>
+
+        <div class="stat-pill" id="stat-battery-pill" title="Pil Voltajı">
+          <svg id="icon-battery" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="7" width="16" height="10" rx="2"/>
+            <line x1="22" y1="11" x2="22" y2="13"/>
+          </svg>
+          <svg id="icon-charging" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+          <span id="stat-battery" class="num">— V</span>
+        </div>
+
+        <div class="stat-pill" title="Komut Gecikmesi (RTT)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          <span id="stat-rtt" class="num">— ms</span>
+        </div>
+
+        <div class="stat-pill" title="Canlı Görüntü Hızı">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="5" width="15" height="14" rx="2"/>
+            <polygon points="22 7 17 12 22 17 22 7"/>
+          </svg>
+          <span id="stat-fps" class="num">0.0 FPS</span>
+        </div>
+
+        <button type="button" id="theme-toggle-btn" class="icon-btn" title="Açık / Koyu Tema" aria-label="Temayı değiştir">
+          <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+
+        <button type="button" id="logout-btn" class="btn btn-ghost btn-sm" title="Oturumu Kapat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          <span class="hide-xs">Çıkış</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- SOL SUTUN: CANLI KAMERA + AKSIYONLAR + TANILAMA -->
+      <section class="col-media">
+        <div class="card camera-card">
+          <div class="viewport">
+            <img id="video-feed" alt="Canlı Robot Kamerası" class="hidden">
+
+            <div id="video-placeholder" class="viewport-placeholder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/>
+                <path d="M10.66 5H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/>
+                <line x1="1" y1="1" x2="23" y2="23"/>
+              </svg>
+              <p id="placeholder-title">Canlı Görüntü Bekleniyor</p>
+              <span id="placeholder-sub">Robot bağlandığında 320×240 akış otomatik başlar.</span>
+            </div>
+
+            <div class="hud-top">
+              <span class="hud-chip">QVGA 320×240</span>
+              <span id="hud-angles" class="hud-chip num">Pan 90° · Tilt 90°</span>
+            </div>
+
+            <div id="banner-failsafe" class="alert-banner alert-danger hidden" role="status">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              <span id="banner-failsafe-text">Bağlantı Kesildi — Güvenli Durma (Fail-Safe) Aktif</span>
+            </div>
+
+            <div id="banner-brake" class="alert-banner alert-warn hidden" role="status">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span>Acil Engel Freni Devrede — İleri Hareket Kilitlendi</span>
+            </div>
+
+            <div id="banner-docking" class="alert-banner alert-info hidden" role="status">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <circle cx="12" cy="12" r="3"/>
+                <line x1="12" y1="3" x2="12" y2="6"/>
+                <line x1="12" y1="18" x2="12" y2="21"/>
+                <line x1="3" y1="12" x2="6" y2="12"/>
+                <line x1="18" y1="12" x2="21" y2="12"/>
+              </svg>
+              <span>Otomatik Park Modu Aktif — Kamera 90° Kilitli</span>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" id="btn-snapshot" class="btn btn-surface">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                <circle cx="12" cy="13" r="4"/>
+              </svg>
+              <span>Fotoğraf Çek</span>
+            </button>
+
+            <button type="button" id="btn-park" class="btn btn-accent">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>
+              </svg>
+              <span id="btn-park-label">Park Et</span>
+            </button>
+
+            <button type="button" id="btn-brake-override" class="btn btn-surface">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span id="btn-override-label">Freni Yok Say</span>
+            </button>
+
+            <button type="button" id="btn-stream-toggle" class="btn btn-surface">
+              <svg id="icon-stream-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1"/>
+                <rect x="14" y="4" width="4" height="16" rx="1"/>
+              </svg>
+              <svg id="icon-stream-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3"/>
+              </svg>
+              <span id="btn-stream-label">Yayını Duraklat</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ACILIP KAPANABILEN TANILAMA VE CANLI LOG -->
+        <details class="card diag-card" id="diag-drawer">
+          <summary class="diag-summary">
+            <span class="diag-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 17 10 11 4 5"/>
+                <line x1="12" y1="19" x2="20" y2="19"/>
+              </svg>
+              <span>Canlı Teşhis ve Komut Günlüğü</span>
+            </span>
+            <span id="diag-quick" class="diag-quick num">RSSI — dBm · PSRAM — KB</span>
+          </summary>
+
+          <div class="diag-body">
+            <div class="diag-metrics">
+              <div class="mini-metric">
+                <span>Wi-Fi Sinyali</span>
+                <strong id="diag-rssi" class="num">— dBm</strong>
+              </div>
+              <div class="mini-metric">
+                <span>Boş PSRAM</span>
+                <strong id="diag-psram" class="num">— KB</strong>
+              </div>
+              <div class="mini-metric">
+                <span>Son ACK (seq)</span>
+                <strong id="diag-ack" class="num">—</strong>
+              </div>
+              <div class="mini-metric">
+                <span>Oturum / Sunucu</span>
+                <strong id="diag-ws">Bağlanıyor</strong>
+              </div>
+            </div>
+
+            <div class="log-head">
+              <span>Son Olaylar</span>
+              <button type="button" id="btn-clear-log" class="link-btn">Temizle</button>
+            </div>
+            <pre id="event-log" class="event-log"></pre>
+          </div>
+        </details>
+      </section>
+
+      <!-- SAG SUTUN: SURUS + PAN-TILT + SENSOR TELEMETRI -->
+      <section class="col-controls">
+        <!-- 1. SURUS KARTI -->
+        <div class="card control-card drive-card">
+          <div class="card-head">
+            <h2>Sürüş Kontrolü</h2>
+            <span class="key-hint">WASD / Ok · Space: Dur</span>
+          </div>
+
+          <div class="dpad" role="group" aria-label="Sürüş yön tuşları">
+            <button type="button" class="dpad-btn dpad-up" data-dir="forward" aria-label="İleri">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="18 15 12 9 6 15"/>
+              </svg>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Sola Dön">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-stop" id="btn-stop" aria-label="Acil Durdur">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="6" width="12" height="12" rx="2"/>
+              </svg>
+              <span>DUR</span>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Sağa Dön">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            </button>
+
+            <button type="button" class="dpad-btn dpad-down" data-dir="backward" aria-label="Geri">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="speed-box">
+            <div class="speed-presets" role="group" aria-label="Hız profili">
+              <button type="button" id="preset-slow" class="seg-btn active">Yavaş · Hassas</button>
+              <button type="button" id="preset-normal" class="seg-btn">Normal</button>
+            </div>
+            <div class="slider-row compact">
+              <span class="slider-lbl">PWM Gücü</span>
+              <input id="speed-slider" type="range" min="80" max="230" step="5" value="115">
+              <span id="speed-val" class="slider-val num">115</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. PAN-TILT KARTI -->
+        <div class="card control-card pantilt-card">
+          <div class="card-head">
+            <h2>Kamera Pan-Tilt</h2>
+            <button type="button" id="btn-servo-center" class="btn btn-ghost btn-xs">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <circle cx="12" cy="12" r="2"/>
+                <line x1="12" y1="2" x2="12" y2="5"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+                <line x1="2" y1="12" x2="5" y2="12"/>
+                <line x1="19" y1="12" x2="22" y2="12"/>
+              </svg>
+              <span>90° Ortala</span>
+            </button>
+          </div>
+
+          <div class="servo-group">
+            <div class="servo-head">
+              <span>Pan (Sağ / Sol)</span>
+              <strong id="pan-val" class="num">90°</strong>
+            </div>
+            <div class="servo-controls">
+              <button type="button" class="nudge-btn" data-servo="pan" data-delta="-5" aria-label="Pan 5 derece azalt">-5°</button>
+              <input id="pan-slider" type="range" min="45" max="135" step="1" value="90">
+              <button type="button" class="nudge-btn" data-servo="pan" data-delta="5" aria-label="Pan 5 derece artır">+5°</button>
+            </div>
+          </div>
+
+          <div class="servo-group">
+            <div class="servo-head">
+              <span>Tilt (Yukarı / Aşağı)</span>
+              <strong id="tilt-val" class="num">90°</strong>
+            </div>
+            <div class="servo-controls">
+              <button type="button" class="nudge-btn" data-servo="tilt" data-delta="-5" aria-label="Tilt 5 derece azalt">-5°</button>
+              <input id="tilt-slider" type="range" min="75" max="120" step="1" value="90">
+              <button type="button" class="nudge-btn" data-servo="tilt" data-delta="5" aria-label="Tilt 5 derece artır">+5°</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. MESAFE VE GUC TELEMETRI KARTI -->
+        <div class="card control-card sensor-card">
+          <div class="card-head">
+            <h2>Mesafe &amp; Enerji</h2>
+            <span id="charge-chip" class="chip chip-muted">Batarya</span>
+          </div>
+
+          <div class="sensor-list">
+            <div class="sensor-item">
+              <div class="sensor-meta">
+                <span>Ön-Sol Sensör</span>
+                <strong id="dist-fl-val" class="num">— cm</strong>
+              </div>
+              <div class="meter"><div id="dist-fl-bar" class="meter-fill" style="width:0%"></div></div>
+            </div>
+
+            <div class="sensor-item">
+              <div class="sensor-meta">
+                <span>Ön-Sağ Sensör</span>
+                <strong id="dist-fr-val" class="num">— cm</strong>
+              </div>
+              <div class="meter"><div id="dist-fr-bar" class="meter-fill" style="width:0%"></div></div>
+            </div>
+
+            <div class="sensor-item">
+              <div class="sensor-meta">
+                <span>Arka Sensör</span>
+                <strong id="dist-rear-val" class="num">— cm</strong>
+              </div>
+              <div class="meter"><div id="dist-rear-bar" class="meter-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+
+          <div class="power-footer">
+            <div class="power-info">
+              <span>2S Li-Ion Pil</span>
+              <strong id="battery-detail" class="num">— V (—%)</strong>
+            </div>
+            <div class="meter meter-thin"><div id="battery-bar" class="meter-fill" style="width:0%"></div></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- BILDIRIM (TOAST) ALANI -->
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

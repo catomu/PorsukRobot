@@ -1,4 +1,4 @@
-"""PorsukRobot (ROB-24) WebSocket mesaj sozlesmesi (PROJECT_SPEC.md v3.2 Bolum 7.2)."""
+"""PorsukRobot (ROB-24) WebSocket mesaj sozlesmesi (PROJECT_SPEC.md v3.3 Bolum 7.2)."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ class DriveCommand(BaseModel):
     seq: int = Field(ge=0)
     left: int = Field(ge=-255, le=255)
     right: int = Field(ge=-255, le=255)
-    duration_ms: int = Field(default=400, ge=0, le=5000)
+    duration_ms: int = Field(default=450, ge=0, le=5000)
 
 
 class ServoCommand(BaseModel):
@@ -38,6 +38,7 @@ class ModeCommand(BaseModel):
     seq: int = Field(default=0, ge=0)
     brake_override: bool = False
     docking_active: bool = False
+    stream_enabled: bool | None = None
 
 
 class HeartbeatMessage(BaseModel):
