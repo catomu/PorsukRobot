@@ -56,8 +56,8 @@ Bu dosya projenin tüm yazılım adımlarını, donanım bağımlılıklarını 
 
 ## Bölüm B — Donanım / Lehim Hazır Olunca Eklenecek Yazılım Adımları
 
-### [ ] Yazılım Adım 5 — ESP32-S3 Gerçek Donanım Sürücüleri ve Mod 0 (SoftAP)
-- **Kapsam:** `src/` (modüler C++ dosyaları).
+### [x] Yazılım Adım 5 — ESP32-S3 Gerçek Donanım Sürücüleri ve Mod 0 (SoftAP)
+- **Kapsam:** `include/config.h` + `src/` (`motor_driver`, `servo_driver`, `ultrasonic_sensor`, `power_monitor`, `softap_server`, `robot_state`, `ws_protocol`, `main`). *(PlatformIO `pio run` sıfır hata / sıfır uyarı ile derlendi: RAM `%18.9`, Flash `%20.2`; donanım toplandığında tekerlek yönü ve sensör kalibrasyonu yapılacak.)*
 - **Yapılacaklar:**
   - **L298N Motor Sürücü (`GPIO 14, 21, 47, 48`):** LEDC PWM (~0,3 m/s yaklaşma hızı), 5A BMS kilitlenmesini önleyen `~100 ms` yön değişim duraklaması ve PWM rampa, 1 sn yerel fail-safe.
   - **2× SG90 Pan-Tilt (`GPIO 2, 42`):** Açı sınırlı ve yumuşak adımlı hareket (`Pan: 45–135`, `Tilt: 75–120`, parkta `90°` kilit).

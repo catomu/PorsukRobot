@@ -8,7 +8,7 @@
 #include "secrets.h"
 
 void WsProtocol::begin(RobotState* state) {
-  state_ = state;
+  state_     = state;
   connected_ = false;
 
   String path = String(WS_SERVER_PATH) + "?token=" + String(WS_AUTH_TOKEN);
@@ -42,11 +42,11 @@ void WsProtocol::sendTelemetry(float currentFps) {
 
   JsonDocument doc;
   doc["type"]            = "telemetry";
-  doc["dist_fl"]         = -1.0;  // Adim 5'te HC-SR04 baglanacak
-  doc["dist_fr"]         = -1.0;
-  doc["dist_rear"]       = -1.0;
-  doc["v_bat"]           = 0.0;   // Adim 5'te GPIO 3 ADC1 baglanacak
-  doc["charging"]        = false; // Adim 5'te GPIO 1 ADC1 baglanacak
+  doc["dist_fl"]         = state_->distFL();
+  doc["dist_fr"]         = state_->distFR();
+  doc["dist_rear"]       = state_->distRear();
+  doc["v_bat"]           = state_->batteryVoltage();
+  doc["charging"]        = state_->isCharging();
   doc["brake_active"]    = state_->brakeActive();
   doc["pan_angle"]       = state_->panAngle();
   doc["tilt_angle"]      = state_->tiltAngle();
@@ -125,29 +125,32 @@ void WsProtocol::handleTextMessage(const uint8_t* payload, size_t length) {
   }
 
   if (strcmp(msgType, "drive") == 0) {
-    int seq = doc["seq"] | 0;
-    int left = doc["left"] | 0;
-    int right = doc["right"] | 0;
-    uint32_t dur = doc["duration_ms"] | 400;
+    int seq      = doc["seq"] | 0;
+    int left     = doc["left"] | 0;
+    int right    = doc["right"] | 0;
+    uint32_t dur = doc["duration_ms"] | RobotConfig::MOTOR_DEFAULT_PULSE_MS;
     state_->applyDrive(left, right, dur);
-    sendAck(seq, true, "drive-sim");
+    sendAck(seq, true, state_->brakeActive() ? "brake-blocked" : "drive-ok");
     return;
   }
 
   if (strcmp(msgType, "servo") == 0) {
-    int seq = doc["seq"] | 0;
-    int pan = doc["pan"] | Pins::SERVO_PAN_CENTER_DEG;
+    int seq  = doc["seq"] | 0;
+    int pan  = doc["pan"] | Pins::SERVO_PAN_CENTER_DEG;
     int tilt = doc["tilt"] | Pins::SERVO_TILT_CENTER_DEG;
     state_->applyServo(pan, tilt);
-    sendAck(seq, true, "servo-sim");
+    sendAck(seq, true, "servo-ok");
     return;
   }
 
   if (strcmp(msgType, "mode") == 0) {
-    int seq = doc["seq"] | 0;
+    int seq            = doc["seq"] | 0;
     bool brakeOverride = doc["brake_override"] | false;
     bool dockingActive = doc["docking_active"] | false;
-    state_->applyMode(brakeOverride, dockingActive);
+    bool streamEnabled = doc["stream_enabled"].is<bool>()
+                             ? doc["stream_enabled"].as<bool>()
+                             : state_->streamEnabled();
+    state_->applyMode(brakeOverride, dockingActive, streamEnabled);
     sendAck(seq, true, "mode-ok");
     return;
   }

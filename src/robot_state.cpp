@@ -12,68 +12,85 @@ int clampInt(int value, int minVal, int maxVal) {
   return value;
 }
 
+bool isForwardMotion(int left, int right) {
+  return (left + right) > 0;
+}
+
 }  // namespace
 
 void RobotState::begin() {
-  leftSpeed_      = 0;
-  rightSpeed_     = 0;
-  driveExpireMs_  = 0;
-  panAngle_       = Pins::SERVO_PAN_CENTER_DEG;
-  tiltAngle_      = Pins::SERVO_TILT_CENTER_DEG;
-  brakeOverride_  = false;
-  dockingActive_  = false;
-  brakeActive_    = false;
-  failsafeActive_ = false;
-  heartbeatSeen_  = false;
+  commandedLeft_   = 0;
+  commandedRight_  = 0;
+  driveExpireMs_   = 0;
+  brakeOverride_   = false;
+  dockingActive_   = false;
+  streamEnabled_   = RobotConfig::STREAM_DEFAULT_ON;
+  brakeActive_     = false;
+  failsafeActive_  = false;
+  heartbeatSeen_   = false;
   lastHeartbeatMs_ = millis();
-  Serial.println("[STATE] Baslatildi (Adim 1: Motor/Servo simule log modu)");
+
+  motors_.begin();
+  servos_.begin();
+  ultrasonic_.begin();
+  power_.begin();
+
+  Serial.println("[STATE] Adim 5 gercek donanim suruculeri baslatildi.");
 }
 
 void RobotState::applyDrive(int left, int right, uint32_t durationMs) {
-  leftSpeed_  = clampInt(left, -255, 255);
-  rightSpeed_ = clampInt(right, -255, 255);
+  int safeL = clampInt(left, -255, 255);
+  int safeR = clampInt(right, -255, 255);
   failsafeActive_ = false;
 
-  uint32_t now = millis();
-  if (leftSpeed_ == 0 && rightSpeed_ == 0) {
-    driveExpireMs_ = 0;
-  } else {
-    uint32_t safeDur = (durationMs == 0 || durationMs > 5000UL) ? 400UL : durationMs;
-    driveExpireMs_ = now + safeDur;
+  // On acil engel freni aktifken ileri hareket engellenir (geri/donus serbesttir)
+  if (brakeActive_ && isForwardMotion(safeL, safeR)) {
+    commandedLeft_  = 0;
+    commandedRight_ = 0;
+    driveExpireMs_  = 0;
+    motors_.hardStop();
+    Serial.println("[FREN] On engel <= 8 cm: ileri komut yerel olarak engellendi!");
+    return;
   }
 
-  Serial.printf("[MOTOR-SIM] L=%d R=%d sure=%lu ms\n",
-                leftSpeed_,
-                rightSpeed_,
-                static_cast<unsigned long>(durationMs));
+  commandedLeft_  = safeL;
+  commandedRight_ = safeR;
+
+  uint32_t now = millis();
+  if (safeL == 0 && safeR == 0) {
+    driveExpireMs_ = 0;
+    motors_.setTarget(0, 0);
+  } else {
+    uint32_t safeDur = (durationMs == 0 || durationMs > RobotConfig::MOTOR_MAX_PULSE_MS)
+                           ? RobotConfig::MOTOR_DEFAULT_PULSE_MS
+                           : durationMs;
+    driveExpireMs_ = now + safeDur;
+    motors_.setTarget(safeL, safeR);
+  }
 }
 
 void RobotState::applyServo(int panDeg, int tiltDeg) {
   if (dockingActive_) {
-    // Park modunda her iki eksen 90 derece merkezde kilitli kalir
-    panAngle_  = Pins::SERVO_PAN_CENTER_DEG;
-    tiltAngle_ = Pins::SERVO_TILT_CENTER_DEG;
-    Serial.println("[SERVO-SIM] Park modu aktif: Pan=90, Tilt=90 kilitli");
+    // Park modunda kamera 90 derece merkezde kilitli kalir
+    servos_.setTarget(Pins::SERVO_PAN_CENTER_DEG, Pins::SERVO_TILT_CENTER_DEG);
     return;
   }
-
-  panAngle_  = clampInt(panDeg, Pins::SERVO_PAN_MIN_DEG, Pins::SERVO_PAN_MAX_DEG);
-  tiltAngle_ = clampInt(tiltDeg, Pins::SERVO_TILT_MIN_DEG, Pins::SERVO_TILT_MAX_DEG);
-  Serial.printf("[SERVO-SIM] Pan=%d deg | Tilt=%d deg\n", panAngle_, tiltAngle_);
+  servos_.setTarget(panDeg, tiltDeg);
 }
 
-void RobotState::applyMode(bool brakeOverride, bool dockingActive) {
+void RobotState::applyMode(bool brakeOverride, bool dockingActive, bool streamEnabled) {
   brakeOverride_ = brakeOverride;
   dockingActive_ = dockingActive;
+  streamEnabled_ = streamEnabled;
 
   if (dockingActive_) {
-    panAngle_    = Pins::SERVO_PAN_CENTER_DEG;
-    tiltAngle_   = Pins::SERVO_TILT_CENTER_DEG;
+    servos_.setTarget(Pins::SERVO_PAN_CENTER_DEG, Pins::SERVO_TILT_CENTER_DEG);
     brakeActive_ = false;
   }
-  Serial.printf("[MODE] brake_override=%s | docking_active=%s\n",
+  Serial.printf("[MODE] brake_override=%s | docking=%s | stream=%s\n",
                 brakeOverride_ ? "true" : "false",
-                dockingActive_ ? "true" : "false");
+                dockingActive_ ? "true" : "false",
+                streamEnabled_ ? "ON" : "OFF");
 }
 
 void RobotState::onHeartbeat() {
@@ -87,15 +104,17 @@ void RobotState::onHeartbeat() {
 
 void RobotState::onServerDisconnected() {
   heartbeatSeen_ = false;
-  emergencyStop("WebSocket baglantisi kesildi");
+  emergencyStop("Sunucu/WebSocket baglantisi kesildi");
 }
 
 void RobotState::emergencyStop(const char* reason) {
-  bool wasMoving = (leftSpeed_ != 0 || rightSpeed_ != 0);
-  leftSpeed_     = 0;
-  rightSpeed_    = 0;
-  driveExpireMs_ = 0;
+  bool wasMoving = (commandedLeft_ != 0 || commandedRight_ != 0 ||
+                    motors_.currentLeft() != 0 || motors_.currentRight() != 0);
+  commandedLeft_  = 0;
+  commandedRight_ = 0;
+  driveExpireMs_  = 0;
   failsafeActive_ = true;
+  motors_.hardStop();
 
   if (wasMoving) {
     Serial.printf("[FAILSAFE] ACIL DURDURMA! Sebep: %s\n", reason);
@@ -103,17 +122,43 @@ void RobotState::emergencyStop(const char* reason) {
 }
 
 void RobotState::update(uint32_t nowMs) {
-  // 1) Surus komut suresi dolduysa motorlari durdur
-  if (driveExpireMs_ != 0 && static_cast<int32_t>(nowMs - driveExpireMs_) >= 0) {
-    leftSpeed_     = 0;
-    rightSpeed_    = 0;
-    driveExpireMs_ = 0;
-    Serial.println("[MOTOR-SIM] Surus suresi doldu -> L=0 R=0");
+  // 1) Bloklamasiz ISR ultrasonik + ADC1 guc/sarj sensorlerini guncelle
+  ultrasonic_.update(nowMs);
+  power_.update(nowMs);
+
+  // 2) Yerel on acil engel freni (<= 8 cm, baypas kapaliysa ileri hareketi aninda kes)
+  bool prevBrake = brakeActive_;
+  brakeActive_ = (!brakeOverride_) && ultrasonic_.frontObstacleEmergency();
+  if (brakeActive_) {
+    if (!prevBrake) {
+      Serial.printf("[FREN] YEREL ACIL FREN AKTIF! (FL=%.1f cm, FR=%.1f cm)\n",
+                    static_cast<double>(ultrasonic_.distFL()),
+                    static_cast<double>(ultrasonic_.distFR()));
+    }
+    if (isForwardMotion(commandedLeft_, commandedRight_) ||
+        isForwardMotion(motors_.currentLeft(), motors_.currentRight())) {
+      commandedLeft_  = 0;
+      commandedRight_ = 0;
+      driveExpireMs_  = 0;
+      motors_.hardStop();
+    }
   }
 
-  // 2) Kalp atisi zaman asimi kontrolu (<= 1000 ms garantisi icin 800 ms)
+  // 3) Surus darbe suresi dolduysa hedef hizi sifirla
+  if (driveExpireMs_ != 0 && static_cast<int32_t>(nowMs - driveExpireMs_) >= 0) {
+    commandedLeft_  = 0;
+    commandedRight_ = 0;
+    driveExpireMs_  = 0;
+    motors_.setTarget(0, 0);
+  }
+
+  // 4) Kalp atisi zaman asimi kontrolu (<= 1000 ms garantisi icin 800 ms)
   if (heartbeatSeen_ && !failsafeActive_ &&
       (nowMs - lastHeartbeatMs_) > RobotConfig::FAILSAFE_TIMEOUT_MS) {
     emergencyStop("Kalp atisi zaman asimi (>800 ms)");
   }
+
+  // 5) Motor PWM rampasi (100 ms BMS korumali) ve yumusak Pan-Tilt adimlari
+  motors_.update(nowMs);
+  servos_.update(nowMs);
 }
