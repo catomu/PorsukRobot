@@ -14,8 +14,11 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 
+from docking.aruco_pose import ArucoPoseEstimator
+from docking.calibration import load_calibration
+from docking.controller import DockingConfig, DockingController, DockingRunner
 from server.auth import SessionManager
-from server.config import Settings, WEB_DIR, get_settings
+from server.config import PROJECT_ROOT, Settings, WEB_DIR, get_settings
 from server.hub import RobotHub
 from server.protocol import parse_client_command
 from server.simulator import InProcessSimulator
@@ -58,6 +61,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     sessions = SessionManager(cfg)
     simulator = InProcessSimulator(hub, fps=15.0)
 
+    calib_path = PROJECT_ROOT / cfg.camera_calibration_path
+    calibration = load_calibration(calib_path)
+    aruco_estimator = ArucoPoseEstimator(
+        marker_size_cm=cfg.aruco_marker_size_cm,
+        target_marker_id=cfg.aruco_marker_id,
+        dict_name=cfg.aruco_dict_name,
+        calibration=calibration,
+    )
+    docking_cfg = DockingConfig(
+        max_lost_frames=cfg.dock_max_lost_frames,
+        max_duration_s=cfg.dock_max_duration_s,
+        fine_zone_cm=cfg.dock_fine_zone_cm,
+        final_blind_cm=cfg.dock_final_blind_cm,
+        center_x_tol_norm=cfg.dock_center_x_tol_norm,
+        yaw_offset_trigger_deg=cfg.dock_yaw_offset_trigger_deg,
+        approach_pwm=cfg.dock_approach_pwm,
+        fine_pwm=cfg.dock_fine_pwm,
+        turn_pwm=cfg.dock_turn_pwm,
+        step_forward_ms=cfg.dock_step_forward_ms,
+        step_fine_ms=cfg.dock_step_fine_ms,
+        turn_pulse_ms=cfg.dock_turn_pulse_ms,
+        settle_ms=cfg.dock_settle_ms,
+        max_final_blind_push_s=cfg.dock_max_final_blind_push_s,
+    )
+    docking_runner = DockingRunner(hub, aruco_estimator, docking_cfg)
+    hub.docking_runner = docking_runner
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         stop_event = asyncio.Event()
@@ -65,17 +95,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await docking_runner.stop()
             await simulator.stop()
             stop_event.set()
             await hb_task
             storage.close()
 
-    app = FastAPI(title="PorsukRobot Control Server", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="PorsukRobot Control Server", version="0.4.0", lifespan=lifespan)
     app.state.settings = cfg
     app.state.storage = storage
     app.state.hub = hub
     app.state.sessions = sessions
     app.state.simulator = simulator
+    app.state.aruco_estimator = aruco_estimator
+    app.state.docking_runner = docking_runner
 
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
@@ -234,6 +267,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/stats")
     async def api_stats(_sess: tuple[str, int | None] = Depends(require_session)) -> dict:
         return storage.get_summary()
+
+    @app.get("/api/docking/detect")
+    async def api_docking_detect(_sess: tuple[str, int | None] = Depends(require_session)) -> dict:
+        """Son canli JPEG karesinde OpenCV ArUco pozunu ve onerilen park adimini dondurur."""
+        frame = hub.latest_frame
+        if frame is None:
+            raise HTTPException(status_code=503, detail="Henuz kamera karesi alinamadi")
+        pose = await asyncio.to_thread(aruco_estimator.detect_from_jpeg, frame)
+        preview_ctrl = DockingController(docking_cfg)
+        tel = hub.last_telemetry or {}
+        decision = preview_ctrl.decide(
+            pose,
+            charging=bool(tel.get("charging", False)),
+            elapsed_s=0.0,
+            current_pan_deg=int(tel.get("pan_angle", 90)),
+        )
+        return {
+            "detected": pose is not None,
+            "calibrated": not aruco_estimator.calibration.is_default,
+            "pose": pose.to_dict() if pose else None,
+            "recommended": decision.to_dict(),
+        }
 
     @app.get("/api/photos")
     async def api_photos(

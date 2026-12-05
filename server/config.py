@@ -80,6 +80,26 @@ class Settings:
     battery_warn_v: float = 7.1
     battery_max_v: float = 8.4
 
+    # ArUco otomatik park ve kamera kalibrasyon sabitleri (tek merkezden ince ayar)
+    aruco_dict_name: str = "DICT_5X5_50"
+    aruco_marker_id: int = 0
+    aruco_marker_size_cm: float = 8.0
+    camera_calibration_path: str = "docking/calibration_ov2640.json"
+    dock_max_lost_frames: int = 5
+    dock_max_duration_s: float = 90.0
+    dock_fine_zone_cm: float = 20.0
+    dock_final_blind_cm: float = 13.0
+    dock_center_x_tol_norm: float = 0.08
+    dock_yaw_offset_trigger_deg: float = 16.0
+    dock_approach_pwm: int = 120
+    dock_fine_pwm: int = 105
+    dock_turn_pwm: int = 125
+    dock_step_forward_ms: int = 260
+    dock_step_fine_ms: int = 150
+    dock_turn_pulse_ms: int = 110
+    dock_settle_ms: int = 350
+    dock_max_final_blind_push_s: float = 2.5
+
     def to_ui_config(self) -> dict[str, Any]:
         """Tarayici arayuzune guvenle gonderilebilecek (gizli olmayan) sabitler."""
         return {
@@ -133,4 +153,7 @@ def get_settings() -> Settings:
         drive_pulse_ms=_env_int("DRIVE_PULSE_MS", 450),
         obstacle_warn_cm=_env_float("OBSTACLE_WARN_CM", 20.0),
         obstacle_brake_cm=_env_float("OBSTACLE_BRAKE_CM", 8.0),
+        aruco_marker_id=_env_int("ARUCO_MARKER_ID", 0),
+        aruco_marker_size_cm=_env_float("ARUCO_MARKER_SIZE_CM", 8.0),
+        camera_calibration_path=os.getenv("CAMERA_CALIBRATION_PATH", "docking/calibration_ov2640.json"),
     )

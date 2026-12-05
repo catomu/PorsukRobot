@@ -364,6 +364,20 @@
       return;
     }
 
+    if (msg.type === "docking_status") {
+      const dec = msg.decision || {};
+      const pose = msg.pose;
+      const poseTxt = pose
+        ? `ArUco #${pose.marker_id} · ${pose.distance_cm} cm · ${pose.yaw_deg}°`
+        : `ArUco aranıyor (${msg.consecutive_lost || 0}/5)`;
+      const bannerSpan = $("banner-docking")?.querySelector("span");
+      if (bannerSpan) {
+        bannerSpan.textContent = `${poseTxt} — ${dec.reason || "Park aktif"}`;
+      }
+      addLog(`[PARK] ${poseTxt} -> ${dec.action || "stop"}`);
+      return;
+    }
+
     if (msg.type === "error") {
       addLog(`UYARI: ${msg.detail}`);
       toast(msg.detail || "Komut işlenemedi", "warn");

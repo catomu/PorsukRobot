@@ -43,8 +43,8 @@ Bu dosya projenin tüm yazılım adımlarını, donanım bağımlılıklarını 
   - Temel `pytest` birim testleri (mesaj doğrulama, auth, SQLite/CSV).
 - **Doğrulama:** Oturum açılıp fotoğraf çekildiğinde dosya yerelde oluşur, SQLite kayıtları CSV'ye hatasız aktarılır, `pytest` yeşil geçer.
 
-### [ ] Yazılım Adım 4 — OpenCV Kamera Kalibrasyonu ve ArUco Poz/Park Mantığı
-- **Kapsam:** `docking/` + `tests/`.
+### [x] Yazılım Adım 4 — OpenCV Kamera Kalibrasyonu ve ArUco Poz/Park Mantığı
+- **Kapsam:** `docking/` (`calibration.py`, `aruco_pose.py`, `controller.py`, `desktop_test.py`) + `server/` entegrasyonu + `docs/` mat A4 baskı dosyaları + `tests/test_docking_step4.py`.
 - **Yapılacaklar:**
   - Satranç tahtası (mat A4 çıktı) ile OV2640 kamera kalibrasyon betiği (`camera_matrix`, `dist_coeffs`).
   - `cv2.aruco.ArucoDetector` (`DICT_5X5_50`) ile canlı uzaklık (cm), yanal kayma (cm) ve açı farkı hesabı.

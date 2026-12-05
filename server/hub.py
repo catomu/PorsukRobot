@@ -22,6 +22,7 @@ from server.protocol import (
 )
 
 if TYPE_CHECKING:
+    from docking.controller import DockingRunner
     from server.storage import StorageManager
 
 
@@ -60,6 +61,7 @@ class RobotHub:
         self.stream_enabled: bool = True
         self.simulator_active: bool = False
         self.active_session_id: int | None = None
+        self.docking_runner: DockingRunner | None = None
 
         # Olay spam onleme ve park denemesi takibi
         self._prev_brake_active: bool = False
@@ -165,6 +167,8 @@ class RobotHub:
                 self._frame_timestamps.clear()
                 changed = True
         if changed:
+            if self.docking_runner is not None:
+                await self.docking_runner.stop()
             if self.storage is not None:
                 kaynak = "simulator" if self.simulator_active else "robot"
                 self.storage.log_event(
@@ -350,6 +354,8 @@ class RobotHub:
                 self._docking_started_at = time.monotonic()
                 self._docking_logged_success = False
             elif prev_docking and not self.docking_active:
+                if self.docking_runner is not None:
+                    await self.docking_runner.stop()
                 if (
                     self.storage is not None
                     and self._docking_started_at is not None
@@ -373,18 +379,23 @@ class RobotHub:
         if ws is None:
             return False
 
-        # Park modu baslarken kamerayi 90/90 merkeze kilitle
+        # Park modu baslarken kamera zaten merkeze yakinsa 90/90 kilitle;
+        # gercek robot bagliysa OpenCV Adim-Dur-Bak-Duzelt dongusunu baslat
         if isinstance(cmd, ModeCommand) and cmd.docking_active:
-            self._auto_seq += 1
-            center_cmd = ServoCommand(
-                seq=self._auto_seq,
-                pan=PAN_CENTER_DEG,
-                tilt=TILT_CENTER_DEG,
-            )
-            try:
-                await ws.send_json(center_cmd.model_dump())
-            except Exception:
-                pass
+            cur_pan = int((self.last_telemetry or {}).get("pan_angle", PAN_CENTER_DEG))
+            if abs(cur_pan - PAN_CENTER_DEG) <= 6 or self.simulator_active:
+                self._auto_seq += 1
+                center_cmd = ServoCommand(
+                    seq=self._auto_seq,
+                    pan=PAN_CENTER_DEG,
+                    tilt=TILT_CENTER_DEG,
+                )
+                try:
+                    await ws.send_json(center_cmd.model_dump())
+                except Exception:
+                    pass
+            if self.docking_runner is not None and not self.simulator_active:
+                self.docking_runner.start()
 
         # Bekleyen seq sayisini sinirla (bellek sizintisi onleme)
         if len(self._pending_seqs) > 256:
