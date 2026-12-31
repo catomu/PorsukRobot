@@ -77,13 +77,18 @@ void MotorDriver::setTarget(int leftPwm, int rightPwm) {
 }
 
 void MotorDriver::hardStop() {
+  uint32_t now = millis();
+  uint32_t zeroMark = (now == 0) ? 1UL : now;
+
   left_.target  = 0;
   left_.current = 0;
   left_.deadtimeUntilMs = 0;
+  left_.zeroSinceMs = zeroMark;
 
   right_.target  = 0;
   right_.current = 0;
   right_.deadtimeUntilMs = 0;
+  right_.zeroSinceMs = zeroMark;
 
   writeHardware(0, 0);
 }
@@ -112,6 +117,13 @@ void MotorDriver::stepSide(ChannelState& ch, uint32_t nowMs) {
     ch.deadtimeUntilMs = 0;
   }
 
+  // 1b) Motor zaten >= MOTOR_DIR_DEADTIME_MS boyunca sifirda durduysa eski yon hafizasini temizle
+  //     (park sirasinda 350 ms durduktan sonraki 110 ms donus darbesinde tek teker gecikmesini onler)
+  if (ch.current == 0 && ch.lastNonZeroSign != 0 && ch.zeroSinceMs != 0 &&
+      (nowMs - ch.zeroSinceMs) >= RobotConfig::MOTOR_DIR_DEADTIME_MS) {
+    ch.lastNonZeroSign = 0;
+  }
+
   int curSign = signOf(ch.current);
   int tgtSign = signOf(ch.target);
 
@@ -120,27 +132,48 @@ void MotorDriver::stepSide(ChannelState& ch, uint32_t nowMs) {
     ch.current = 0;
     ch.deadtimeUntilMs = nowMs + RobotConfig::MOTOR_DIR_DEADTIME_MS;
     ch.lastNonZeroSign = 0;
+    ch.zeroSinceMs = (nowMs == 0) ? 1UL : nowMs;
     return;
   }
   if (curSign == 0 && tgtSign != 0 && ch.lastNonZeroSign != 0 && tgtSign != ch.lastNonZeroSign) {
     ch.current = 0;
     ch.deadtimeUntilMs = nowMs + RobotConfig::MOTOR_DIR_DEADTIME_MS;
     ch.lastNonZeroSign = 0;
+    ch.zeroSinceMs = (nowMs == 0) ? 1UL : nowMs;
     return;
   }
 
-  // 3) Yumusak PWM rampa (her 20 ms'de en fazla MOTOR_RAMP_STEP)
-  int diff = ch.target - ch.current;
-  if (diff > RobotConfig::MOTOR_RAMP_STEP) {
-    ch.current += RobotConfig::MOTOR_RAMP_STEP;
-  } else if (diff < -RobotConfig::MOTOR_RAMP_STEP) {
-    ch.current -= RobotConfig::MOTOR_RAMP_STEP;
+  // 3) Yumusak ama olu bolgesiz PWM rampa:
+  //    - 0'dan kalkista L298N olu bolgesini (0-130 PWM "iip" viziltisi) atlayip 135'ten baslar
+  //    - Dururken (target=0) <=135 altina inince uzatmadan 0'a keser (kuyruk viziltisini onler)
+  if (ch.current == 0 && tgtSign != 0) {
+    int absTgt = (ch.target >= 0) ? ch.target : -ch.target;
+    int kick   = (absTgt > RobotConfig::MOTOR_MIN_START_PWM)
+                     ? RobotConfig::MOTOR_MIN_START_PWM
+                     : absTgt;
+    ch.current = tgtSign * kick;
   } else {
-    ch.current = ch.target;
+    int diff = ch.target - ch.current;
+    if (diff > RobotConfig::MOTOR_RAMP_STEP) {
+      ch.current += RobotConfig::MOTOR_RAMP_STEP;
+    } else if (diff < -RobotConfig::MOTOR_RAMP_STEP) {
+      ch.current -= RobotConfig::MOTOR_RAMP_STEP;
+    } else {
+      ch.current = ch.target;
+    }
+    if (ch.target == 0 && ch.current != 0) {
+      int absCur = (ch.current >= 0) ? ch.current : -ch.current;
+      if (absCur < RobotConfig::MOTOR_MIN_START_PWM) {
+        ch.current = 0;
+      }
+    }
   }
 
   if (ch.current != 0) {
     ch.lastNonZeroSign = signOf(ch.current);
+    ch.zeroSinceMs = 0;
+  } else if (ch.zeroSinceMs == 0) {
+    ch.zeroSinceMs = (nowMs == 0) ? 1UL : nowMs;
   }
 }
 

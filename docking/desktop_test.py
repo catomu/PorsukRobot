@@ -51,13 +51,13 @@ def render_synthetic_aruco_frame(
         dtype=np.float64,
     )
 
-    # Robot istasyonun sagindaysa (yaw_deg > 0) etiketin sag kenari kameraya daha yakindir (dz < 0)
+    # Robot istasyonun sagindaysa (yaw_deg > 0) etiketin sag kenari (+X) kameraya daha yakindir (dz < 0)
     rad = math.radians(yaw_deg)
     rot = np.array(
         [
-            [math.cos(rad), 0.0, -math.sin(rad)],
+            [math.cos(rad), 0.0, math.sin(rad)],
             [0.0, 1.0, 0.0],
-            [math.sin(rad), 0.0, math.cos(rad)],
+            [-math.sin(rad), 0.0, math.cos(rad)],
         ],
         dtype=np.float64,
     )

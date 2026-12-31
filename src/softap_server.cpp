@@ -6,6 +6,7 @@
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include <esp_http_server.h>
+#include <esp_wifi.h>
 
 #include "camera_module.h"
 #include "config.h"
@@ -55,7 +56,7 @@ input[type=range]{flex:1;accent-color:#38bdf8}.warn{background:#b45309;color:#ff
   </div>
   <div class="card">
     <div class="row"><span>Pan</span><input id="pan" type="range" min="45" max="135" value="90"><span id="panv">90°</span></div>
-    <div class="row"><span>Tilt</span><input id="tilt" type="range" min="75" max="120" value="90"><span id="tiltv">90°</span></div>
+    <div class="row"><span>Tilt</span><input id="tilt" type="range" min="55" max="120" value="90"><span id="tiltv">90°</span></div>
     <div class="row">
       <button id="ctr" style="padding:7px 12px">90° Ortala</button>
       <button id="ov" style="padding:7px 12px">Freni Yok Say: KAPALI</button>
@@ -72,9 +73,11 @@ const map={f:()=>[spd,spd],b:()=>[-spd,-spd],l:()=>[-spd,spd],r:()=>[spd,-spd]};
 function go(d){if(dir===d)return;halt(false);dir=d;const[l,r]=map[d]();drv(l,r,450);tm=setInterval(()=>{const[a,b]=map[d]();drv(a,b,450);},220);}
 function halt(s=true){if(tm){clearInterval(tm);tm=null;}dir=null;if(s)drv(0,0,0);}
 document.querySelectorAll('[data-d]').forEach(b=>{
-  b.onpointerdown=e=>{e.preventDefault();go(b.dataset.d);};
-  b.onpointerup=b.onpointercancel=()=>halt(true);
+  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);go(b.dataset.d);};
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>halt(true);
 });
+window.addEventListener('blur',()=>halt(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)halt(true);});
 $('st').onclick=()=>halt(true);
 $('sp').oninput=e=>{spd=+e.target.value;$('spv').textContent=spd;};
 const sendS=()=>fetch(`/api/servo?p=${$('pan').value}&t=${$('tilt').value}`).catch(()=>{});
@@ -215,6 +218,7 @@ bool SoftApServer::begin(CameraModule* camera, RobotState* state) {
   WiFi.disconnect(true, true);
   WiFi.mode(WIFI_AP);
   WiFi.setSleep(false);
+  esp_wifi_set_ps(WIFI_PS_NONE);
   if (!WiFi.softAP(RobotConfig::SOFTAP_SSID, RobotConfig::SOFTAP_PASSWORD)) {
     Serial.println("[SOFTAP HATA] Erişim noktasi baslatilamadi!");
     return false;

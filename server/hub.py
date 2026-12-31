@@ -135,11 +135,33 @@ class RobotHub:
             self._pending_seqs.clear()
             self._prev_brake_active = False
             self._prev_failsafe_active = False
+            # Yeni baglanan / yeniden baslayan robotta yarim kalmis park bayragi kalmasin
+            self.docking_active = False
+            self._docking_started_at = None
+            self._docking_logged_success = False
         if old is not None and old is not ws:
             try:
                 await old.close(code=1000, reason="Yeni robot baglantisi geldi")
             except Exception:
                 pass
+        if self.docking_runner is not None:
+            await self.docking_runner.stop()
+
+        # Sunucuda yayin duraklatilmis veya fren baypas aciksa yeni baglanan ESP32'ye hemen senkronize et
+        # (Varsayilan durumda gereksiz paket yollanmaz -> mevcut protokol akisi ve testler %100 korunur)
+        if self.brake_override or not self.stream_enabled:
+            self._auto_seq += 1
+            sync_cmd = ModeCommand(
+                seq=self._auto_seq,
+                brake_override=self.brake_override,
+                docking_active=False,
+                stream_enabled=self.stream_enabled,
+            )
+            try:
+                await ws.send_json(sync_cmd.model_dump())
+            except Exception:
+                pass
+
         await self.broadcast_json(
             {
                 "type": "status",
@@ -323,7 +345,7 @@ class RobotHub:
             cmd_type = "unknown"
             if pending is not None:
                 sent_at, cmd_type = pending
-                rtt_ms = round((time.monotonic() - sent_at) * 1000.0, 2)
+                rtt_ms = round((time.perf_counter() - sent_at) * 1000.0, 2)
                 self.last_ack_rtt_ms = rtt_ms
                 if self.storage is not None:
                     env_label = "simulator" if self.simulator_active else self.deployment_env
@@ -346,7 +368,12 @@ class RobotHub:
             prev_docking = self.docking_active
             self.brake_override = cmd.brake_override
             self.docking_active = cmd.docking_active
-            if cmd.stream_enabled is not None:
+            if cmd.docking_active:
+                # Park modunda kamera akisi her zaman acik olmak zorundadir
+                self.stream_enabled = True
+                if cmd.stream_enabled is False:
+                    cmd = cmd.model_copy(update={"stream_enabled": True})
+            elif cmd.stream_enabled is not None:
                 self.stream_enabled = cmd.stream_enabled
 
             # Park denemesi baslangic/iptal takibi
@@ -379,37 +406,95 @@ class RobotHub:
         if ws is None:
             return False
 
-        # Park modu baslarken kamera zaten merkeze yakinsa 90/90 kilitle;
-        # gercek robot bagliysa OpenCV Adim-Dur-Bak-Duzelt dongusunu baslat
-        if isinstance(cmd, ModeCommand) and cmd.docking_active:
-            cur_pan = int((self.last_telemetry or {}).get("pan_angle", PAN_CENTER_DEG))
-            if abs(cur_pan - PAN_CENTER_DEG) <= 6 or self.simulator_active:
-                self._auto_seq += 1
-                center_cmd = ServoCommand(
-                    seq=self._auto_seq,
-                    pan=PAN_CENTER_DEG,
-                    tilt=TILT_CENTER_DEG,
-                )
-                try:
-                    await ws.send_json(center_cmd.model_dump())
-                except Exception:
-                    pass
-            if self.docking_runner is not None and not self.simulator_active:
-                self.docking_runner.start()
+        # Park modu baslarken:
+        # - Kamera zaten 90 dereceye yakinsa (<=6 deg) 90/90 merkezle.
+        # - Kamera yana donukken (orn. 50 deg sag veya 130 deg sol) ArUco bulunup Park Et dendiyse,
+        #   Pan'i aninda 90'a firlatip etiketi KAYBETME; once mode'u yolla, hemen ardindan mevcut
+        #   Pan/Tilt acisini koru ki DockingRunner govdeyi dondururken Pan'i kademeli 90'a ceksin!
+        start_docking = isinstance(cmd, ModeCommand) and cmd.docking_active
+        tel = self.last_telemetry or {}
+        cur_pan = int(tel.get("pan_angle", PAN_CENTER_DEG))
+        cur_tilt = int(tel.get("tilt_angle", TILT_CENTER_DEG))
+        keep_side_pan = start_docking and abs(cur_pan - PAN_CENTER_DEG) > 6
+
+        if start_docking and not keep_side_pan:
+            self._auto_seq += 1
+            center_cmd = ServoCommand(
+                seq=self._auto_seq,
+                pan=PAN_CENTER_DEG,
+                tilt=TILT_CENTER_DEG,
+            )
+            try:
+                await ws.send_json(center_cmd.model_dump())
+            except Exception:
+                pass
 
         # Bekleyen seq sayisini sinirla (bellek sizintisi onleme)
         if len(self._pending_seqs) > 256:
             oldest_key = next(iter(self._pending_seqs))
             self._pending_seqs.pop(oldest_key, None)
 
-        self._pending_seqs[cmd.seq] = (time.monotonic(), cmd.type)
+        self._pending_seqs[cmd.seq] = (time.perf_counter(), cmd.type)
         try:
             await ws.send_json(cmd.model_dump(exclude_none=True))
-            return True
         except Exception:
             self._pending_seqs.pop(cmd.seq, None)
             await self.detach_robot(ws)
             return False
+
+        if start_docking:
+            if keep_side_pan:
+                self._auto_seq += 1
+                hold_cmd = ServoCommand(
+                    seq=self._auto_seq,
+                    pan=cur_pan,
+                    tilt=cur_tilt,
+                )
+                try:
+                    await ws.send_json(hold_cmd.model_dump())
+                except Exception:
+                    pass
+            if self.docking_runner is not None and not self.simulator_active:
+                self.docking_runner.start(
+                    initial_pan_deg=cur_pan if keep_side_pan else PAN_CENTER_DEG,
+                    initial_tilt_deg=cur_tilt if keep_side_pan else TILT_CENTER_DEG,
+                )
+
+        return True
+
+    async def finish_docking(
+        self,
+        *,
+        success: bool,
+        reason: str,
+        elapsed_s: float,
+        alignment_error_cm: float | None = None,
+    ) -> None:
+        """Park dongusu tamamlandiginda sonucu tek kez kaydeder ve ESP32 kilidini acmak icin mode yollar."""
+        if self.storage is not None and not self._docking_logged_success:
+            self._docking_logged_success = True
+            self.storage.log_docking_attempt(
+                duration_s=elapsed_s,
+                success=success,
+                charge_detected=success,
+                alignment_error_cm=alignment_error_cm,
+                note=reason,
+                session_id=self.active_session_id,
+            )
+
+        self.docking_active = False
+        self.brake_override = False
+        self._docking_started_at = None
+        self._docking_logged_success = False
+
+        self._auto_seq += 1
+        exit_cmd = ModeCommand(
+            seq=self._auto_seq,
+            brake_override=False,
+            docking_active=False,
+            stream_enabled=self.stream_enabled,
+        )
+        await self.send_command_to_robot(exit_cmd)
 
     async def send_heartbeat(self) -> bool:
         async with self._robot_lock:

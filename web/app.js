@@ -19,7 +19,7 @@
     simulatorActive: false,
     hadRobotConnection: false,
     seq: 1,
-    speed: 115,
+    speed: 200,
     pan: 90,
     tilt: 90,
     dockingActive: false,
@@ -33,9 +33,9 @@
     pendingServo: null,
     statsInterval: null,
     config: {
-      drive: { slow: 115, normal: 165, min: 80, max: 230, pulse_ms: 450, repeat_ms: 220 },
-      servo: { pan_min: 45, pan_center: 90, pan_max: 135, tilt_min: 75, tilt_center: 90, tilt_max: 120 },
-      sensors: { warn_cm: 20, brake_cm: 8, max_display_cm: 100 },
+      drive: { slow: 115, normal: 200, min: 80, max: 230, pulse_ms: 450, repeat_ms: 220 },
+      servo: { pan_min: 45, pan_center: 90, pan_max: 135, tilt_min: 55, tilt_center: 90, tilt_max: 120 },
+      sensors: { warn_cm: 32, brake_cm: 22, max_display_cm: 100 },
       battery: { min_v: 6.6, warn_v: 7.1, max_v: 8.4 },
     },
   };
@@ -104,7 +104,7 @@
     const speedSlider = $("speed-slider");
     speedSlider.min = d.min;
     speedSlider.max = d.max;
-    setSpeed(d.slow);
+    setSpeed(d.normal);
 
     const s = cfg.servo;
     const panSlider = $("pan-slider");
@@ -226,7 +226,98 @@
     placeholder.classList.add("hidden");
   }
 
+  function clearArucoOverlay() {
+    if (state.arucoOverlayTimer) {
+      clearTimeout(state.arucoOverlayTimer);
+      state.arucoOverlayTimer = null;
+    }
+    const canvas = $("aruco-overlay");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function drawArucoOverlay(pose) {
+    const canvas = $("aruco-overlay");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (state.arucoOverlayTimer) {
+      clearTimeout(state.arucoOverlayTimer);
+      state.arucoOverlayTimer = null;
+    }
+
+    if (!pose || !Array.isArray(pose.corners) || pose.corners.length < 4 || !state.robotConnected || !state.streamEnabled) {
+      return;
+    }
+
+    const sx = canvas.width / 320;
+    const sy = canvas.height / 240;
+    const pts = pose.corners.map(([x, y]) => [x * sx, y * sy]);
+
+    ctx.save();
+    // Yesil dolgu + parlak yesil cerceve
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(34, 197, 94, 0.16)";
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#22c55e";
+    ctx.shadowColor = "rgba(34, 197, 94, 0.65)";
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // 4 kose noktasi
+    ctx.fillStyle = "#4ade80";
+    for (const [px, py] of pts) {
+      ctx.beginPath();
+      ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Ustte yesil "ArUco · XX cm" etiketi
+    const minX = Math.min(...pts.map((p) => p[0]));
+    const minY = Math.min(...pts.map((p) => p[1]));
+    const distTxt = typeof pose.distance_cm === "number" ? ` · ${pose.distance_cm.toFixed(1)} cm` : "";
+    const label = `ArUco${distTxt}`;
+
+    ctx.font = "700 20px system-ui, -apple-system, sans-serif";
+    const textW = ctx.measureText(label).width;
+    const padX = 10;
+    const boxW = textW + padX * 2;
+    const boxH = 30;
+    const boxX = Math.max(8, Math.min(canvas.width - boxW - 8, minX));
+    const boxY = Math.max(8, minY - boxH - 8);
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
+    ctx.strokeStyle = "#22c55e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(boxX, boxY, boxW, boxH, 7);
+    } else {
+      ctx.rect(boxX, boxY, boxW, boxH);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#4ade80";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, boxX + padX, boxY + boxH / 2 + 1);
+    ctx.restore();
+
+    state.arucoOverlayTimer = setTimeout(clearArucoOverlay, 1200);
+  }
+
   function stopVideoStream(title, sub) {
+    clearArucoOverlay();
     const img = $("video-feed");
     const placeholder = $("video-placeholder");
     img.removeAttribute("src");
@@ -364,9 +455,15 @@
       return;
     }
 
+    if (msg.type === "aruco_overlay") {
+      drawArucoOverlay(msg.detected ? msg.pose : null);
+      return;
+    }
+
     if (msg.type === "docking_status") {
       const dec = msg.decision || {};
       const pose = msg.pose;
+      drawArucoOverlay(pose || null);
       const poseTxt = pose
         ? `ArUco #${pose.marker_id} · ${pose.distance_cm} cm · ${pose.yaw_deg}°`
         : `ArUco aranıyor (${msg.consecutive_lost || 0}/5)`;
@@ -901,7 +998,11 @@
     $("btn-park").addEventListener("click", () => {
       if (!state.dockingActive) {
         stopDrive(true);
-        sendModeUpdate({ docking_active: true, brake_override: true });
+        const bannerSpan = $("banner-docking")?.querySelector("span");
+        if (bannerSpan) {
+          bannerSpan.textContent = "Otomatik Park Modu Aktif — Kamera 90° Kilitli";
+        }
+        sendModeUpdate({ docking_active: true, brake_override: true, stream_enabled: true });
         toast("Otomatik park modu başlatıldı", "info");
       } else {
         sendModeUpdate({ docking_active: false, brake_override: false });
@@ -943,12 +1044,19 @@
       }
     });
 
-    // Klavye kontrolu (WASD / Oklar / Space)
-    const keyMap = {
-      w: "forward", ArrowUp: "forward",
-      s: "backward", ArrowDown: "backward",
-      a: "left", ArrowLeft: "left",
-      d: "right", ArrowRight: "right",
+    // Klavye kontrolu (WASD: Surus | Ok Tuslari: Pan-Tilt | Space: Dur)
+    const driveKeyMap = {
+      w: "forward",
+      s: "backward",
+      a: "left",
+      d: "right",
+    };
+    const SERVO_KEY_STEP = 5;
+    const servoKeyMap = {
+      ArrowLeft:  { dPan:  SERVO_KEY_STEP, dTilt: 0 },
+      ArrowRight: { dPan: -SERVO_KEY_STEP, dTilt: 0 },
+      ArrowUp:    { dPan: 0, dTilt: -SERVO_KEY_STEP },
+      ArrowDown:  { dPan: 0, dTilt:  SERVO_KEY_STEP },
     };
 
     window.addEventListener("keydown", (ev) => {
@@ -957,9 +1065,20 @@
       if (ev.code === "Space") {
         ev.preventDefault();
         stopDrive(true);
+        if (state.dockingActive) {
+          sendModeUpdate({ docking_active: false, brake_override: false });
+        }
         return;
       }
-      const dir = keyMap[ev.key] || keyMap[ev.key.toLowerCase()];
+      const servoDelta = servoKeyMap[ev.key];
+      if (servoDelta) {
+        ev.preventDefault();
+        if (!state.dockingActive) {
+          updateServo(state.pan + servoDelta.dPan, state.tilt + servoDelta.dTilt, !ev.repeat);
+        }
+        return;
+      }
+      const dir = driveKeyMap[ev.key.toLowerCase()];
       if (dir && !ev.repeat) {
         ev.preventDefault();
         startDrive(dir);
@@ -968,7 +1087,7 @@
 
     window.addEventListener("keyup", (ev) => {
       if (!state.authenticated) return;
-      const dir = keyMap[ev.key] || keyMap[ev.key.toLowerCase()];
+      const dir = driveKeyMap[ev.key.toLowerCase()];
       if (dir && state.activeDir === dir) {
         stopDrive(true);
       }

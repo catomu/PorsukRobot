@@ -70,21 +70,23 @@ void RobotState::applyDrive(int left, int right, uint32_t durationMs) {
 }
 
 void RobotState::applyServo(int panDeg, int tiltDeg) {
-  if (dockingActive_) {
-    // Park modunda kamera 90 derece merkezde kilitli kalir
-    servos_.setTarget(Pins::SERVO_PAN_CENTER_DEG, Pins::SERVO_TILT_CENTER_DEG);
-    return;
-  }
+  // Park modunda Python durum makinesi Tilt takibi ve Pan aramasi gonderebilir;
+  // tarayici arayuzu park aktifken manuel servo kontrolunu zaten kilitler.
   servos_.setTarget(panDeg, tiltDeg);
 }
 
 void RobotState::applyMode(bool brakeOverride, bool dockingActive, bool streamEnabled) {
-  brakeOverride_ = brakeOverride;
-  dockingActive_ = dockingActive;
-  streamEnabled_ = streamEnabled;
+  bool wasDocking = dockingActive_;
+  brakeOverride_  = brakeOverride;
+  dockingActive_  = dockingActive;
+  streamEnabled_  = streamEnabled;
 
-  if (dockingActive_) {
+  if (dockingActive_ && !wasDocking) {
     servos_.setTarget(Pins::SERVO_PAN_CENTER_DEG, Pins::SERVO_TILT_CENTER_DEG);
+    brakeActive_ = false;
+  } else if (!dockingActive_ && wasDocking) {
+    servos_.setTarget(Pins::SERVO_PAN_CENTER_DEG, Pins::SERVO_TILT_CENTER_DEG);
+  } else if (dockingActive_) {
     brakeActive_ = false;
   }
   Serial.printf("[MODE] brake_override=%s | docking=%s | stream=%s\n",
@@ -126,9 +128,9 @@ void RobotState::update(uint32_t nowMs) {
   ultrasonic_.update(nowMs);
   power_.update(nowMs);
 
-  // 2) Yerel on acil engel freni (<= 8 cm, baypas kapaliysa ileri hareketi aninda kes)
+  // 2) Yerel on acil engel freni (<= 8 cm, baypas ve park kapaliysa ileri hareketi aninda kes)
   bool prevBrake = brakeActive_;
-  brakeActive_ = (!brakeOverride_) && ultrasonic_.frontObstacleEmergency();
+  brakeActive_ = (!brakeOverride_ && !dockingActive_) && ultrasonic_.frontObstacleEmergency();
   if (brakeActive_) {
     if (!prevBrake) {
       Serial.printf("[FREN] YEREL ACIL FREN AKTIF! (FL=%.1f cm, FR=%.1f cm)\n",
@@ -153,8 +155,11 @@ void RobotState::update(uint32_t nowMs) {
   }
 
   // 4) Kalp atisi zaman asimi kontrolu (<= 1000 ms garantisi icin 800 ms)
+  //    Isaretli int32_t fark + taze millis() ile uint32_t underflow sahte fail-safe onlenir
+  uint32_t checkMs = millis();
+  int32_t sinceHbMs = static_cast<int32_t>(checkMs - lastHeartbeatMs_);
   if (heartbeatSeen_ && !failsafeActive_ &&
-      (nowMs - lastHeartbeatMs_) > RobotConfig::FAILSAFE_TIMEOUT_MS) {
+      sinceHbMs > static_cast<int32_t>(RobotConfig::FAILSAFE_TIMEOUT_MS)) {
     emergencyStop("Kalp atisi zaman asimi (>800 ms)");
   }
 

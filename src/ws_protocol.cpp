@@ -3,24 +3,86 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
+#include <esp32-hal-psram.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "config.h"
 #include "secrets.h"
 
-void WsProtocol::begin(RobotState* state) {
+#ifndef WS_USE_TLS
+#define WS_USE_TLS 0
+#endif
+
+namespace {
+
+constexpr size_t kInitialFrameBufBytes = 32768;  // 32 KB PSRAM tamponu (320x240 JPEG ~5-14 KB)
+
+}  // namespace
+
+WsProtocol::~WsProtocol() {
+  if (txBuf_) {
+    free(txBuf_);
+    txBuf_ = nullptr;
+    txBufCap_ = 0;
+  }
+}
+
+bool WsProtocol::ensureTxBuffer(size_t payloadLen) {
+  size_t needed = WEBSOCKETS_MAX_HEADER_SIZE + payloadLen;
+  if (needed < kInitialFrameBufBytes) {
+    needed = kInitialFrameBufBytes;
+  }
+  if (txBuf_ && txBufCap_ >= needed) {
+    return true;
+  }
+
+  uint8_t* nextBuf = nullptr;
+  if (psramFound()) {
+    nextBuf = static_cast<uint8_t*>(txBuf_ ? ps_realloc(txBuf_, needed) : ps_malloc(needed));
+  }
+  if (!nextBuf) {
+    nextBuf = static_cast<uint8_t*>(txBuf_ ? realloc(txBuf_, needed) : malloc(needed));
+  }
+  if (!nextBuf) {
+    return false;
+  }
+  txBuf_ = nextBuf;
+  txBufCap_ = needed;
+  return true;
+}
+
+void WsProtocol::begin(RobotState* state,
+                       const char* serverHost,
+                       uint16_t serverPort,
+                       bool useTls) {
   state_     = state;
   connected_ = false;
+  ensureTxBuffer(kInitialFrameBufBytes);
 
-  String path = String(WS_SERVER_PATH) + "?token=" + String(WS_AUTH_TOKEN);
-  ws_.begin(WS_SERVER_HOST, WS_SERVER_PORT, path);
+  const char* host = (serverHost && serverHost[0] != '\0') ? serverHost : WS_SERVER_HOST;
+  uint16_t port    = (serverPort != 0) ? serverPort : static_cast<uint16_t>(WS_SERVER_PORT);
+  String path      = String(WS_SERVER_PATH) + "?token=" + String(WS_AUTH_TOKEN);
+
+  if (useTls) {
+#if defined(WS_CA_CERT)
+    ws_.beginSslWithCA(host, port, path.c_str(), WS_CA_CERT);
+#else
+    ws_.beginSSL(host, port, path);
+#endif
+  } else {
+    ws_.begin(host, port, path);
+  }
+
   ws_.onEvent([this](WStype_t type, uint8_t* payload, size_t length) {
     this->handleEvent(type, payload, length);
   });
   ws_.setReconnectInterval(RobotConfig::WS_RECONNECT_MS);
 
-  Serial.printf("[WS] Hedef sunucu: ws://%s:%d%s\n",
-                WS_SERVER_HOST,
-                WS_SERVER_PORT,
+  Serial.printf("[WS] Hedef sunucu: %s://%s:%u%s\n",
+                useTls ? "wss" : "ws",
+                host,
+                static_cast<unsigned>(port),
                 WS_SERVER_PATH);
 }
 
@@ -31,6 +93,12 @@ void WsProtocol::loop() {
 bool WsProtocol::sendFrame(const uint8_t* jpegBuf, size_t len) {
   if (!connected_ || !jpegBuf || len == 0) {
     return false;
+  }
+  // 8 bayt WS basligi + JPEG verisini TEK TCP write() cagrisinda birlestirir
+  // (kucuk 8-baytlik ilk paket yuzunden olusan Windows Delayed-ACK / init_cwnd tikanmasini onler)
+  if (ensureTxBuffer(len)) {
+    memcpy(txBuf_ + WEBSOCKETS_MAX_HEADER_SIZE, jpegBuf, len);
+    return ws_.sendBIN(txBuf_, len, true);
   }
   return ws_.sendBIN(jpegBuf, len);
 }

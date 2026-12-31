@@ -17,6 +17,7 @@ class UltrasonicSensor {
   float distFL() const { return filteredCm_[0]; }
   float distFR() const { return filteredCm_[1]; }
   float distRear() const { return filteredCm_[2]; }
+  uint32_t takeIsrCount(int idx);
 
   // On-Sol veya On-Sag sensorun guvenilir 2 ardisik okuma ile <= 8 cm engel gormesi
   bool frontObstacleEmergency() const { return frontBrakeLatched_; }

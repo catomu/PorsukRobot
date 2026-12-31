@@ -7,8 +7,7 @@
 
 void PowerMonitor::begin() {
   analogReadResolution(12);
-  analogSetPinAttenuation(Pins::BATTERY_ADC, ADC_11db);
-  analogSetPinAttenuation(Pins::CHARGE_DETECT_ADC, ADC_11db);
+  analogSetAttenuation(ADC_11db);
 
   initialized_  = true;
   lastSampleMs_ = 0;

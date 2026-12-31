@@ -31,6 +31,7 @@ class MotorDriver {
     int current = 0;
     int target = 0;
     uint32_t deadtimeUntilMs = 0;
+    uint32_t zeroSinceMs = 0;
     int lastNonZeroSign = 0;  // -1 veya +1
   };
 

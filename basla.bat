@@ -12,4 +12,3 @@ if not exist ".venv\Scripts\python.exe" (
 
 echo.
 echo Sunucu durduruldu.
-pause

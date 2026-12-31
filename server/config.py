@@ -56,7 +56,7 @@ class Settings:
 
     # Merkezi surus ve kalibrasyon sabitleri (donanim bitince tek yerden ayarlanir)
     drive_speed_slow: int = 115
-    drive_speed_normal: int = 165
+    drive_speed_normal: int = 200
     drive_speed_min: int = 80
     drive_speed_max: int = 230
     drive_pulse_ms: int = 450
@@ -66,13 +66,13 @@ class Settings:
     pan_min_deg: int = 45
     pan_center_deg: int = 90
     pan_max_deg: int = 135
-    tilt_min_deg: int = 75
+    tilt_min_deg: int = 55
     tilt_center_deg: int = 90
     tilt_max_deg: int = 120
 
     # Ultrasonik engel esikleri (cm)
-    obstacle_warn_cm: float = 20.0
-    obstacle_brake_cm: float = 8.0
+    obstacle_warn_cm: float = 32.0
+    obstacle_brake_cm: float = 22.0
     sensor_max_display_cm: float = 100.0
 
     # 2S Li-Ion 18650 pil voltaj esikleri (V)
@@ -87,18 +87,28 @@ class Settings:
     camera_calibration_path: str = "docking/calibration_ov2640.json"
     dock_max_lost_frames: int = 5
     dock_max_duration_s: float = 90.0
-    dock_fine_zone_cm: float = 20.0
-    dock_final_blind_cm: float = 13.0
-    dock_center_x_tol_norm: float = 0.08
-    dock_yaw_offset_trigger_deg: float = 16.0
-    dock_approach_pwm: int = 120
-    dock_fine_pwm: int = 105
-    dock_turn_pwm: int = 125
-    dock_step_forward_ms: int = 260
-    dock_step_fine_ms: int = 150
-    dock_turn_pulse_ms: int = 110
-    dock_settle_ms: int = 350
-    dock_max_final_blind_push_s: float = 2.5
+    dock_fine_zone_cm: float = 28.0
+    dock_final_blind_cm: float = 14.0
+    dock_blind_entry_max_cm: float = 36.0
+    dock_center_x_tol_norm: float = 0.10
+    dock_curve_max_x_norm: float = 0.32
+    dock_yaw_offset_trigger_deg: float = 8.0
+    dock_approach_pwm: int = 165
+    dock_fine_pwm: int = 158
+    dock_turn_pwm: int = 185
+    dock_right_pwm_offset: int = 15
+    dock_backoff_zone_cm: float = 30.0
+    dock_backoff_yaw_deg: float = 16.0
+    dock_backoff_lateral_cm: float = 7.0
+    dock_backoff_pwm: int = 165
+    dock_backoff_pulse_ms: int = 210
+    dock_pan_invert_sign: bool = True
+    dock_step_forward_ms: int = 160
+    dock_step_fine_ms: int = 120
+    dock_turn_pulse_ms: int = 125
+    dock_settle_ms: int = 420
+    dock_max_final_blind_push_s: float = 7.0
+    dock_contact_seat_ms: int = 350
 
     def to_ui_config(self) -> dict[str, Any]:
         """Tarayici arayuzune guvenle gonderilebilecek (gizli olmayan) sabitler."""
@@ -149,11 +159,31 @@ def get_settings() -> Settings:
         deployment_env=os.getenv("DEPLOYMENT_ENV", "yerel").strip() or "yerel",
         heartbeat_interval_ms=_env_int("HEARTBEAT_INTERVAL_MS", 300),
         drive_speed_slow=_env_int("DRIVE_SPEED_SLOW", 115),
-        drive_speed_normal=_env_int("DRIVE_SPEED_NORMAL", 165),
+        drive_speed_normal=_env_int("DRIVE_SPEED_NORMAL", 200),
         drive_pulse_ms=_env_int("DRIVE_PULSE_MS", 450),
-        obstacle_warn_cm=_env_float("OBSTACLE_WARN_CM", 20.0),
-        obstacle_brake_cm=_env_float("OBSTACLE_BRAKE_CM", 8.0),
+        obstacle_warn_cm=_env_float("OBSTACLE_WARN_CM", 32.0),
+        obstacle_brake_cm=_env_float("OBSTACLE_BRAKE_CM", 22.0),
         aruco_marker_id=_env_int("ARUCO_MARKER_ID", 0),
         aruco_marker_size_cm=_env_float("ARUCO_MARKER_SIZE_CM", 8.0),
         camera_calibration_path=os.getenv("CAMERA_CALIBRATION_PATH", "docking/calibration_ov2640.json"),
+        dock_fine_zone_cm=_env_float("DOCK_FINE_ZONE_CM", 28.0),
+        dock_center_x_tol_norm=_env_float("DOCK_CENTER_X_TOL_NORM", 0.10),
+        dock_curve_max_x_norm=_env_float("DOCK_CURVE_MAX_X_NORM", 0.32),
+        dock_yaw_offset_trigger_deg=_env_float("DOCK_YAW_OFFSET_TRIGGER_DEG", 8.0),
+        dock_approach_pwm=_env_int("DOCK_APPROACH_PWM", 165),
+        dock_fine_pwm=_env_int("DOCK_FINE_PWM", 158),
+        dock_turn_pwm=_env_int("DOCK_TURN_PWM", 185),
+        dock_right_pwm_offset=_env_int("DOCK_RIGHT_PWM_OFFSET", 15),
+        dock_backoff_zone_cm=_env_float("DOCK_BACKOFF_ZONE_CM", 30.0),
+        dock_backoff_yaw_deg=_env_float("DOCK_BACKOFF_YAW_DEG", 16.0),
+        dock_backoff_lateral_cm=_env_float("DOCK_BACKOFF_LATERAL_CM", 7.0),
+        dock_blind_entry_max_cm=_env_float("DOCK_BLIND_ENTRY_MAX_CM", 36.0),
+        dock_backoff_pwm=_env_int("DOCK_BACKOFF_PWM", 165),
+        dock_backoff_pulse_ms=_env_int("DOCK_BACKOFF_PULSE_MS", 210),
+        dock_step_forward_ms=_env_int("DOCK_STEP_FORWARD_MS", 160),
+        dock_step_fine_ms=_env_int("DOCK_STEP_FINE_MS", 120),
+        dock_turn_pulse_ms=_env_int("DOCK_TURN_PULSE_MS", 125),
+        dock_settle_ms=_env_int("DOCK_SETTLE_MS", 420),
+        dock_max_final_blind_push_s=_env_float("DOCK_MAX_FINAL_BLIND_PUSH_S", 7.0),
+        dock_contact_seat_ms=_env_int("DOCK_CONTACT_SEAT_MS", 350),
     )

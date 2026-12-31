@@ -111,3 +111,43 @@ def test_robot_frame_telemetry_and_command_ack_rtt(tmp_path: Path) -> None:
             assert health["robot_connected"] is True
             assert health["last_frame_bytes"] == len(fake_jpeg)
             assert health["last_ack_rtt_ms"] is not None
+
+
+def test_robot_reconnect_syncs_non_default_mode_state(tmp_path: Path) -> None:
+    """Kullanici yayini duraklatmisken robot yeniden baglanirsa sunucu mevcut modu robota senkronize eder."""
+    client, cfg = _make_test_app(tmp_path)
+    with client:
+        assert client.post(
+            "/api/login",
+            json={"username": cfg.admin_username, "password": cfg.admin_password},
+        ).status_code == 200
+
+        with client.websocket_connect("/ws/client") as ui_ws:
+            _ = ui_ws.receive_json()  # initial status (robot yok)
+
+            # Robot ilk kez baglansin -> kullanici yayini duraklatip fren baypas acsin
+            with client.websocket_connect(f"/ws/robot?token={cfg.robot_auth_token}") as robot_ws1:
+                ui_ws.send_json(
+                    {
+                        "type": "mode",
+                        "seq": 21,
+                        "brake_override": True,
+                        "docking_active": False,
+                        "stream_enabled": False,
+                    }
+                )
+                msg = robot_ws1.receive_json()
+                while msg["type"] == "heartbeat":
+                    msg = robot_ws1.receive_json()
+                assert msg["type"] == "mode"
+                assert msg["stream_enabled"] is False
+
+            # Robot kopup yeniden baglandiginda otomatik olarak mode(stream_enabled=False, brake_override=True) almali
+            with client.websocket_connect(f"/ws/robot?token={cfg.robot_auth_token}") as robot_ws2:
+                synced = robot_ws2.receive_json()
+                while synced["type"] == "heartbeat":
+                    synced = robot_ws2.receive_json()
+                assert synced["type"] == "mode"
+                assert synced["stream_enabled"] is False
+                assert synced["brake_override"] is True
+                assert synced["docking_active"] is False

@@ -9,7 +9,7 @@
   <title>PorsukRobot — Kontrol Paneli</title>
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
 </head>
 <body>
   <!-- =========================================================
@@ -188,6 +188,7 @@
         <div class="card camera-card">
           <div class="viewport">
             <img id="video-feed" alt="Canlı Robot Kamerası" class="hidden">
+            <canvas id="aruco-overlay" width="640" height="480" aria-hidden="true"></canvas>
 
             <div id="video-placeholder" class="viewport-placeholder">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -231,7 +232,7 @@
                 <line x1="3" y1="12" x2="6" y2="12"/>
                 <line x1="18" y1="12" x2="21" y2="12"/>
               </svg>
-              <span>Otomatik Park Modu Aktif — Kamera 90° Kilitli</span>
+              <span>Otomatik Park Modu Aktif — Akıllı ArUco + Tilt Takibi</span>
             </div>
           </div>
 
@@ -370,7 +371,7 @@
         <div class="card control-card drive-card">
           <div class="card-head">
             <h2>Sürüş Kontrolü</h2>
-            <span class="key-hint">WASD / Ok · Space: Dur</span>
+            <span class="key-hint">WASD: Sürüş · Oklar: Pan-Tilt · Space: Dur</span>
           </div>
 
           <div class="dpad" role="group" aria-label="Sürüş yön tuşları">
@@ -408,13 +409,13 @@
 
           <div class="speed-box">
             <div class="speed-presets" role="group" aria-label="Hız profili">
-              <button type="button" id="preset-slow" class="seg-btn active">Yavaş · Hassas</button>
-              <button type="button" id="preset-normal" class="seg-btn">Normal</button>
+              <button type="button" id="preset-slow" class="seg-btn">Yavaş · Hassas</button>
+              <button type="button" id="preset-normal" class="seg-btn active">Normal</button>
             </div>
             <div class="slider-row compact">
               <span class="slider-lbl">PWM Gücü</span>
-              <input id="speed-slider" type="range" min="80" max="230" step="5" value="115">
-              <span id="speed-val" class="slider-val num">115</span>
+              <input id="speed-slider" type="range" min="80" max="230" step="5" value="200">
+              <span id="speed-val" class="slider-val num">200</span>
             </div>
           </div>
         </div>
@@ -455,7 +456,7 @@
             </div>
             <div class="servo-controls">
               <button type="button" class="nudge-btn" data-servo="tilt" data-delta="-5" aria-label="Tilt 5 derece azalt">-5°</button>
-              <input id="tilt-slider" type="range" min="75" max="120" step="1" value="90">
+              <input id="tilt-slider" type="range" min="55" max="120" step="1" value="90">
               <button type="button" class="nudge-btn" data-servo="tilt" data-delta="5" aria-label="Tilt 5 derece artır">+5°</button>
             </div>
           </div>
@@ -509,6 +510,6 @@
   <!-- BILDIRIM (TOAST) ALANI -->
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

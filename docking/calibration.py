@@ -135,11 +135,18 @@ def calibrate_from_images(
         elif img_size != (w, h):
             continue
 
-        found, corners = cv2.findChessboardCorners(gray, (board_cols, board_rows), None)
-        if not found:
-            continue
+        # OpenCV SB algilayicisi (320x240 QVGA'da 11x11 cornerSubPix tasmasi yapmaz, alt-piksel dogrudur)
+        found = False
+        refined = None
+        if hasattr(cv2, "findChessboardCornersSB"):
+            found, refined = cv2.findChessboardCornersSB(gray, (board_cols, board_rows), None)
+        if not found or refined is None:
+            found, corners = cv2.findChessboardCorners(gray, (board_cols, board_rows), None)
+            if not found:
+                continue
+            win = 3 if w <= 480 else 7
+            refined = cv2.cornerSubPix(gray, corners, (win, win), (-1, -1), criteria)
 
-        refined = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
         objpoints.append(objp)
         imgpoints.append(refined)
         used_count += 1

@@ -2,6 +2,7 @@
 .pio/
 .cache/
 .dummy
+.vscode/settings.json
 .vscode/.browse.c_cpp.db*
 .vscode/c_cpp_properties.json
 .vscode/launch.json
@@ -43,3 +44,17 @@ data/
 .DS_Store
 Thumbs.db
 
+# Working notes, course handouts, posters & personal deploy script
+DURUM.md
+PROJECT_SPEC.md
+DonanımAdımlar.md
+YazılımAdımlar.md
+baglantilar.md
+buluta_guncelle.bat
+ROB24_PorsukRobot_Poster.pdf
+ROB24_PorsukRobot_Poster.pptx
+Robotik dersi proje posteri hazırlama kılavuzu.docx
+Robotik dersi örnek proje posteri (A3).pdf
+docs/olcumler/
+docs/breadboard_yerlesimi.png
+docs/aruco_5x5_id0_a4_v2.pdf

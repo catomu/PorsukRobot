@@ -1,6 +1,7 @@
 #include "ultrasonic_sensor.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 
 #include "config.h"
 #include "pins.h"
@@ -10,15 +11,20 @@ namespace {
 struct EchoIsrState {
   volatile uint32_t riseUs = 0;
   volatile uint32_t pulseUs = 0;
+  volatile uint32_t isrHits = 0;
   volatile bool ready = false;
   volatile bool high = false;
 };
 
 EchoIsrState g_echo[3];
+portMUX_TYPE g_echoMux = portMUX_INITIALIZER_UNLOCKED;
 
 void IRAM_ATTR handleEchoIsr(int idx, int pin) {
   uint32_t now = micros();
-  if (digitalRead(pin) == HIGH) {
+  int level = gpio_get_level(static_cast<gpio_num_t>(pin));
+  portENTER_CRITICAL_ISR(&g_echoMux);
+  g_echo[idx].isrHits = g_echo[idx].isrHits + 1U;
+  if (level == 1) {
     g_echo[idx].riseUs = now;
     g_echo[idx].high = true;
   } else if (g_echo[idx].high) {
@@ -26,6 +32,7 @@ void IRAM_ATTR handleEchoIsr(int idx, int pin) {
     g_echo[idx].high = false;
     g_echo[idx].ready = true;
   }
+  portEXIT_CRITICAL_ISR(&g_echoMux);
 }
 
 void IRAM_ATTR isrEchoFL()   { handleEchoIsr(0, Pins::US_ECHO_FL); }
@@ -55,11 +62,22 @@ void UltrasonicSensor::begin() {
                 static_cast<double>(RobotConfig::US_BRAKE_DISTANCE_CM));
 }
 
+uint32_t UltrasonicSensor::takeIsrCount(int idx) {
+  if (idx < 0 || idx > 2) return 0;
+  portENTER_CRITICAL(&g_echoMux);
+  uint32_t c = g_echo[idx].isrHits;
+  g_echo[idx].isrHits = 0;
+  portEXIT_CRITICAL(&g_echoMux);
+  return c;
+}
+
 void UltrasonicSensor::triggerAll() {
+  portENTER_CRITICAL(&g_echoMux);
   for (int i = 0; i < 3; ++i) {
     g_echo[i].ready = false;
     g_echo[i].high  = false;
   }
+  portEXIT_CRITICAL(&g_echoMux);
   digitalWrite(Pins::US_TRIG, LOW);
   delayMicroseconds(2);
   digitalWrite(Pins::US_TRIG, HIGH);
@@ -82,13 +100,13 @@ void UltrasonicSensor::update(uint32_t nowMs) {
     bool hasResult = false;
     uint32_t pulse = 0;
 
-    noInterrupts();
+    portENTER_CRITICAL(&g_echoMux);
     if (g_echo[i].ready) {
       hasResult = true;
       pulse = g_echo[i].pulseUs;
       g_echo[i].ready = false;
     }
-    interrupts();
+    portEXIT_CRITICAL(&g_echoMux);
 
     if (hasResult && pulse > 100UL && pulse <= RobotConfig::US_ECHO_TIMEOUT_US) {
       // Ses hizi: ~343 m/s -> gidip donus: cm = pulse_us / 58.3

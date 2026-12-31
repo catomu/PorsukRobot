@@ -74,24 +74,70 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_duration_s=cfg.dock_max_duration_s,
         fine_zone_cm=cfg.dock_fine_zone_cm,
         final_blind_cm=cfg.dock_final_blind_cm,
+        blind_entry_max_cm=cfg.dock_blind_entry_max_cm,
         center_x_tol_norm=cfg.dock_center_x_tol_norm,
+        curve_max_x_norm=cfg.dock_curve_max_x_norm,
         yaw_offset_trigger_deg=cfg.dock_yaw_offset_trigger_deg,
         approach_pwm=cfg.dock_approach_pwm,
         fine_pwm=cfg.dock_fine_pwm,
         turn_pwm=cfg.dock_turn_pwm,
+        right_pwm_offset=cfg.dock_right_pwm_offset,
+        backoff_zone_cm=cfg.dock_backoff_zone_cm,
+        backoff_yaw_deg=cfg.dock_backoff_yaw_deg,
+        backoff_lateral_cm=cfg.dock_backoff_lateral_cm,
+        backoff_pwm=cfg.dock_backoff_pwm,
+        backoff_pulse_ms=cfg.dock_backoff_pulse_ms,
+        pan_invert_sign=cfg.dock_pan_invert_sign,
         step_forward_ms=cfg.dock_step_forward_ms,
         step_fine_ms=cfg.dock_step_fine_ms,
         turn_pulse_ms=cfg.dock_turn_pulse_ms,
         settle_ms=cfg.dock_settle_ms,
         max_final_blind_push_s=cfg.dock_max_final_blind_push_s,
+        contact_seat_ms=cfg.dock_contact_seat_ms,
     )
     docking_runner = DockingRunner(hub, aruco_estimator, docking_cfg)
     hub.docking_runner = docking_runner
+
+    async def aruco_overlay_loop(stop_event: asyncio.Event) -> None:
+        """Canli yayinda (park disindayken) ~5 Hz ile yesil ArUco cercevesi yayinlar."""
+        last_seq = -1
+        was_detected = False
+        while not stop_event.is_set():
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=0.20)
+                break
+            except asyncio.TimeoutError:
+                pass
+            if (
+                hub.clients_count == 0
+                or not hub.robot_connected
+                or not hub.stream_enabled
+                or hub.docking_active
+            ):
+                if was_detected:
+                    was_detected = False
+                    await hub.broadcast_json({"type": "aruco_overlay", "detected": False, "pose": None})
+                continue
+            seq = hub.frame_seq
+            frame = hub.latest_frame
+            if frame is None or seq == last_seq:
+                continue
+            last_seq = seq
+            pose = await asyncio.to_thread(aruco_estimator.detect_from_jpeg, frame)
+            if pose is not None:
+                was_detected = True
+                await hub.broadcast_json(
+                    {"type": "aruco_overlay", "detected": True, "pose": pose.to_dict()}
+                )
+            elif was_detected:
+                was_detected = False
+                await hub.broadcast_json({"type": "aruco_overlay", "detected": False, "pose": None})
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
         stop_event = asyncio.Event()
         hb_task = asyncio.create_task(hub.heartbeat_loop(stop_event))
+        overlay_task = asyncio.create_task(aruco_overlay_loop(stop_event))
         try:
             yield
         finally:
@@ -99,6 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await simulator.stop()
             stop_event.set()
             await hb_task
+            await overlay_task
             storage.close()
 
     app = FastAPI(title="PorsukRobot Control Server", version="0.4.0", lifespan=lifespan)
@@ -215,13 +262,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- Parola Korumali Canli Video ve Yerel Fotograf Arsivi ---
 
     @app.get("/stream")
-    async def mjpeg_stream(_sess: tuple[str, int | None] = Depends(require_session)) -> StreamingResponse:
+    async def mjpeg_stream(
+        request: Request,
+        _sess: tuple[str, int | None] = Depends(require_session),
+    ) -> StreamingResponse:
         async def frame_generator() -> AsyncGenerator[bytes, None]:
             last_seq = -1
             while True:
+                if await request.is_disconnected():
+                    break
                 seq, frame = await hub.wait_next_frame(last_seq, timeout=2.0)
                 if frame is None:
                     continue
+                if await request.is_disconnected():
+                    break
                 last_seq = seq
                 header = (
                     b"--porsukframe\r\n"
@@ -282,6 +336,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             charging=bool(tel.get("charging", False)),
             elapsed_s=0.0,
             current_pan_deg=int(tel.get("pan_angle", 90)),
+            current_tilt_deg=int(tel.get("tilt_angle", 90)),
         )
         return {
             "detected": pose is not None,

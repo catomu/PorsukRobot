@@ -62,15 +62,21 @@ bool ServoDriver::begin() {
 }
 
 void ServoDriver::setTarget(int panDeg, int tiltDeg) {
-  targetPan_  = clampInt(panDeg, Pins::SERVO_PAN_MIN_DEG, Pins::SERVO_PAN_MAX_DEG);
-  targetTilt_ = clampInt(tiltDeg, Pins::SERVO_TILT_MIN_DEG, Pins::SERVO_TILT_MAX_DEG);
+  int nextPan  = clampInt(panDeg, Pins::SERVO_PAN_MIN_DEG, Pins::SERVO_PAN_MAX_DEG);
+  int nextTilt = clampInt(tiltDeg, Pins::SERVO_TILT_MIN_DEG, Pins::SERVO_TILT_MAX_DEG);
+  if (nextPan != targetPan_ || nextPan != currentPan_) {
+    lastPanMoveMs_ = millis();
+  }
+  targetPan_  = nextPan;
+  targetTilt_ = nextTilt;
 }
 
 void ServoDriver::centerImmediate() {
-  targetPan_   = Pins::SERVO_PAN_CENTER_DEG;
-  targetTilt_  = Pins::SERVO_TILT_CENTER_DEG;
-  currentPan_  = targetPan_;
-  currentTilt_ = targetTilt_;
+  targetPan_     = Pins::SERVO_PAN_CENTER_DEG;
+  targetTilt_    = Pins::SERVO_TILT_CENTER_DEG;
+  currentPan_    = targetPan_;
+  currentTilt_   = targetTilt_;
+  lastPanMoveMs_ = millis();
   writeAngles(currentPan_, currentTilt_);
 }
 
@@ -79,6 +85,9 @@ void ServoDriver::update(uint32_t nowMs) {
     return;
   }
   if (currentPan_ == targetPan_ && currentTilt_ == targetTilt_) {
+    if (panPwmActive_ && (nowMs - lastPanMoveMs_) >= RobotConfig::SERVO_PAN_IDLE_DETACH_MS) {
+      detachPanPwm();
+    }
     return;
   }
   if ((nowMs - lastStepMs_) < RobotConfig::SERVO_STEP_INTERVAL_MS) {
@@ -93,8 +102,12 @@ void ServoDriver::update(uint32_t nowMs) {
     return tgt;
   };
 
+  int prevPan  = currentPan_;
   currentPan_  = moveToward(currentPan_, targetPan_);
   currentTilt_ = moveToward(currentTilt_, targetTilt_);
+  if (currentPan_ != prevPan) {
+    lastPanMoveMs_ = nowMs;
+  }
   writeAngles(currentPan_, currentTilt_);
 }
 
@@ -107,9 +120,19 @@ void ServoDriver::writeAngles(int panDeg, int tiltDeg) {
 
   ledc_set_duty(kServoMode, kChPan, panDuty);
   ledc_update_duty(kServoMode, kChPan);
+  panPwmActive_ = true;
 
   ledc_set_duty(kServoMode, kChTilt, tiltDuty);
   ledc_update_duty(kServoMode, kChTilt);
+}
+
+void ServoDriver::detachPanPwm() {
+  if (!initialized_) {
+    return;
+  }
+  ledc_set_duty(kServoMode, kChPan, 0);
+  ledc_update_duty(kServoMode, kChPan);
+  panPwmActive_ = false;
 }
 
 uint32_t ServoDriver::angleToDuty(int angleDeg, int trimDeg) const {

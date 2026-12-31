@@ -32,6 +32,7 @@ class RobotState {
   float distFL() const { return ultrasonic_.distFL(); }
   float distFR() const { return ultrasonic_.distFR(); }
   float distRear() const { return ultrasonic_.distRear(); }
+  uint32_t takeUltrasonicIsrCount(int idx) { return ultrasonic_.takeIsrCount(idx); }
 
   float batteryVoltage() const { return power_.batteryVoltage(); }
   float chargeVoltage() const { return power_.chargeVoltage(); }
@@ -59,6 +60,6 @@ class RobotState {
   bool brakeActive_    = false;
   bool failsafeActive_ = false;
 
-  bool heartbeatSeen_       = false;
-  uint32_t lastHeartbeatMs_ = 0;
+  volatile bool heartbeatSeen_       = false;
+  volatile uint32_t lastHeartbeatMs_ = 0;
 };

@@ -34,6 +34,7 @@ class MarkerPose:
             "center_x_norm": round(self.center_x_norm, 3),
             "center_px": [round(self.center_px[0], 1), round(self.center_px[1], 1)],
             "area_px": round(self.area_px, 1),
+            "corners": [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in self.corners],
         }
 
 
@@ -112,29 +113,44 @@ class ArucoPoseEstimator:
         img_pts = corners_list[selected_idx].reshape(4, 2).astype(np.float64)
         calib = self.calibration.scaled_for(w, h)
 
-        flag = getattr(cv2, "SOLVEPNP_IPPE_SQUARE", cv2.SOLVEPNP_ITERATIVE)
-        ok, rvec, tvec = cv2.solvePnP(
-            self._obj_points,
-            img_pts,
-            calib.camera_matrix,
-            calib.dist_coeffs,
-            flags=flag,
-        )
-        if not ok:
+        # OpenCV SOLVEPNP_IPPE_SQUARE tam dikey kenarlarda (duz zeminde 90 deg kamera)
+        # nadiren 0/0 tekilligiyle NaN donebilir; bu durumda SOLVEPNP_IPPE / ITERATIVE yedegine gecilir.
+        solver_flags = []
+        for attr in ("SOLVEPNP_IPPE_SQUARE", "SOLVEPNP_IPPE", "SOLVEPNP_ITERATIVE"):
+            flg = getattr(cv2, attr, None)
+            if flg is not None and flg not in solver_flags:
+                solver_flags.append(flg)
+
+        rvec = None
+        tvec = None
+        for flag in solver_flags:
+            ok, rv, tv = cv2.solvePnP(
+                self._obj_points,
+                img_pts,
+                calib.camera_matrix,
+                calib.dist_coeffs,
+                flags=flag,
+            )
+            if ok and rv is not None and tv is not None:
+                tv_flat = tv.reshape(3)
+                if np.all(np.isfinite(rv)) and np.all(np.isfinite(tv_flat)) and float(tv_flat[2]) > 0.0:
+                    rvec, tvec = rv, tv
+                    break
+
+        if rvec is None or tvec is None:
             return None
 
         t = tvec.reshape(3)
         distance_cm = float(t[2])
-        if not math.isfinite(distance_cm) or distance_cm <= 0.0:
-            return None
 
         rot_mat, _ = cv2.Rodrigues(rvec)
         # IPPE_SQUARE'da +Z_marker kameraya dogru bakar (0 derecede n_cam = [0, 0, -1]).
         # Etiket normalinin kamera duzlemindeki yatay egimi:
-        # Robot istasyonun sagindaysa sag kenar yakin -> nx > 0, nz < 0 -> atan2(nx, -nz) > 0 deg
+        # Robot istasyonun sagindaysa sag kenar kameraya yakindir -> normal sola (-X) bakar
+        # (nx < 0, nz < 0) -> atan2(-nx, -nz) > 0 deg (istasyon saginda pozitif yaw).
         nx = float(rot_mat[0, 2])
         nz = float(rot_mat[2, 2])
-        yaw_deg = math.degrees(math.atan2(nx, -nz))
+        yaw_deg = math.degrees(math.atan2(-nx, -nz))
 
         cx = float(np.mean(img_pts[:, 0]))
         cy = float(np.mean(img_pts[:, 1]))

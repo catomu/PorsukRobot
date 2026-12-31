@@ -74,7 +74,7 @@ constexpr int US_ECHO_REAR = 41;  // Arka   (2.2k / 3.2k direnc boluculu)
 // Pan (Sag-Sol): 45°–135° (±45°, merkez 90°). Dijital PWM oldugu icin IO2 LED sorun yaratmaz.
 // B Plani: Donanim cakismasi olursa arka HC-SR04 iptal edilip GPIO 41 kullanilir.
 constexpr int SERVO_PAN  = 2;
-// Tilt (Yukari-Asagi): 75°–120° (-15° / +30°, merkez 90°).
+// Tilt (Yukari-Asagi): 55°–120° (-35° yukari / +30° asagi, merkez 90°).
 constexpr int SERVO_TILT = 42;
 
 // --- Pan-Tilt Yazilimsal Aci Sinirlari (PROJECT_SPEC.md v3.2) ---
@@ -82,7 +82,7 @@ constexpr int SERVO_PAN_MIN_DEG     = 45;
 constexpr int SERVO_PAN_CENTER_DEG  = 90;
 constexpr int SERVO_PAN_MAX_DEG     = 135;
 
-constexpr int SERVO_TILT_MIN_DEG    = 75;
+constexpr int SERVO_TILT_MIN_DEG    = 55;
 constexpr int SERVO_TILT_CENTER_DEG = 90;
 constexpr int SERVO_TILT_MAX_DEG    = 120;
 

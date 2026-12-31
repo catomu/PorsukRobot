@@ -25,12 +25,15 @@ class ServoDriver {
 
  private:
   void writeAngles(int panDeg, int tiltDeg);
+  void detachPanPwm();
   uint32_t angleToDuty(int angleDeg, int trimDeg) const;
 
   int currentPan_  = Pins::SERVO_PAN_CENTER_DEG;
   int currentTilt_ = Pins::SERVO_TILT_CENTER_DEG;
   int targetPan_   = Pins::SERVO_PAN_CENTER_DEG;
   int targetTilt_  = Pins::SERVO_TILT_CENTER_DEG;
-  uint32_t lastStepMs_ = 0;
-  bool initialized_ = false;
+  uint32_t lastStepMs_    = 0;
+  uint32_t lastPanMoveMs_ = 0;
+  bool panPwmActive_      = false;
+  bool initialized_       = false;
 };

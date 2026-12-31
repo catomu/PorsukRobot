@@ -52,9 +52,14 @@ bool CameraModule::begin() {
   sensor_t* sensor = esp_camera_sensor_get();
   if (sensor) {
     sensorPid_ = sensor->id.PID;
-    Serial.printf("[CAM] Sensor OK: PID=0x%02X | 320x240 QVGA | Kalite=%d\n",
+    if (RobotConfig::CAMERA_ROTATE_180) {
+      sensor->set_vflip(sensor, 1);
+      sensor->set_hmirror(sensor, 1);
+    }
+    Serial.printf("[CAM] Sensor OK: PID=0x%02X | 320x240 QVGA | Kalite=%d | Ters180=%d\n",
                   sensorPid_,
-                  RobotConfig::CAMERA_JPEG_QUALITY);
+                  RobotConfig::CAMERA_JPEG_QUALITY,
+                  RobotConfig::CAMERA_ROTATE_180 ? 1 : 0);
   }
 
   // Donanim yolunu tek test karesiyle dogrula
